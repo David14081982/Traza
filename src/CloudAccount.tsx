@@ -97,9 +97,9 @@ export default function CloudAccount({ projects, onImport, onNotice }: CloudAcco
 
   if (!cloudConfigured) return <div className="form-card"><Cloud aria-hidden="true"/><h2>Sincronización en la nube</h2><p>Tu proyecto se guarda en este dispositivo y puedes exportarlo como copia de seguridad.</p><div className="notice"><strong>Nube aún no conectada</strong><p>El registro, la recuperación de cuenta y la sincronización estarán disponibles cuando se configure el servicio. Puedes seguir diseñando sin cuenta.</p></div><button className="secondary full" disabled>Iniciar sesión · no disponible</button></div>;
 
-  return <div className="form-card" aria-busy={busy || checking} style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
+  return <div className="form-card cloud-account" aria-busy={busy || checking} style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
     <h2>Sincronización en la nube</h2>
-    <p className="muted">El guardado automático sigue siendo local. Tú eliges cuándo subir o cargar una versión en tu cuenta.</p>
+    <p className="muted">El guardado local siempre está activo. Puedes subir y cargar versiones o activar una copia automática en tu cuenta.</p>
     {checking && <p role="status">Comprobando sesión…</p>}
     {error && <div role="alert" className="notice error-text">{error}</div>}
     {notice && <div role="status" className="notice">{notice}</div>}

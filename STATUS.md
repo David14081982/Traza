@@ -14,6 +14,18 @@ Carga de la segunda imagen solo al entrar en pantalla; pausa fuera de pantalla/p
 
 Verificado en Edge a 1440×900 y 390×844: decodificación de los 18 pares, barridos, pausa fuera de pantalla, descarga inicial parcial (10/4 imágenes respectivamente), favoritos persistentes, filtros, apertura de categoría, movimiento reducido y fallo de imagen sin romper navegación. Capturas de barrido intermedio y versión completa inspeccionadas en `artifacts/catalog-check/`; sin errores JavaScript ni desbordamiento. Las dos regresiones existentes de catálogo pasan. TypeScript/build/PWA pasan: 145 recursos precargados / 2931.08 KiB; entrada 182.05 kB gzip. Las 266 comprobaciones de la sección anterior pertenecen al bloque funcional previo y no se repitieron íntegramente para este cambio visual.
 
+## Supabase real conectado — 2026-12-04
+
+El usuario autorizó expresamente convertir WhatNot en TRAZA. Proyecto renombrado **TRAZA** por Management API, misma URL/referencia, estado ACTIVE_HEALTHY. Conservadas sus 39 tablas anteriores, funciones, usuarios, buckets y claves; se añadieron 15 tablas de TRAZA y su bucket privado `sketches`. Cinco migraciones del repositorio aplicadas juntas en transacción: `schema.sql`, `commercial.sql`, `ai-budget.sql`, `image-enhancement.sql`, `admin-users.sql`. No volver a ejecutar esos CREATE sin reconciliar previamente los objetos existentes.
+
+`.env` normalizado con URL, publishable key pública, secret key exclusiva de servidor y `SUPABASE_ACCESS_TOKEN` exclusivamente administrativo; no imprimirlo. Claves existentes recuperadas, no rotadas. Compilación inspeccionada: no contiene secret key ni token de administración. API 8787 reiniciada y frontend reconstruido. Redirects Auth de localhost/127.0.0.1 en 5173/4173 añadidos conservando los anteriores. Diagnóstico real de la API: Supabase `verified`; demás proveedores no configurados. Flags IA/imágenes/Stripe/comercial siguen false.
+
+Pruebas alojadas reales aprobadas: dos cuentas temporales autenticadas sin enviar correos, guardado/actualización/historial, rechazo de revisión obsoleta, límite de un proyecto gratuito, aislamiento de lecturas/escrituras/borrado entre usuarios, denegación anónima y escalada administrativa, subida/descarga privada de PNG idéntico y rechazo a otra cuenta. Edge escritorio/móvil: login real, importación nube→editor, edición, autoguardado remoto y sesión persistente tras recarga. Verificaciones iniciales del navegador corregidas para comprobar la navegación al editor y esperar la persistencia asíncrona de la preferencia. Cuentas/proyectos/créditos/fotos temporales eliminados; contador final de usuarios de prueba cero. Artefactos/scripts locales en `artifacts/hosted-*` y `artifacts/supabase-browser/`, excluidos de Git.
+
+Registro por correo habilitado y confirmación obligatoria; SMTP personalizado ausente. No se desactivó confirmación ni se enviaron correos. Para registro/recuperación públicos faltan host, puerto, usuario, contraseña SMTP y correo remitente autorizado. El SMTP predeterminado limita envíos a direcciones del equipo; fuente: https://supabase.com/docs/guides/auth/auth-smtp. No se habilitaron gastos ni un despliegue público. No se asignaron administradores a usuarios existentes.
+
+Ajuste visual verificado: correos largos se parten sin comprimir el botón Salir en móvil; texto de nube explica la copia automática opcional; panel comercial distingue modo desactivado de falta de conexión. Repetida prueba de escritorio/móvil sobre distribución con habitaciones, edición y autoguardado alojado. TypeScript/build/PWA final correctos: 145 recursos / 2931.42 KiB. Credenciales y artefactos siguen excluidos de Git.
+
 ## Ejecución y acceso
 
 Node 24 / PowerShell. Desarrollo y preview escuchan solo en loopback; la LAN usa el servidor dedicado. `npm.cmd run dev` → http://localhost:5173. `npm.cmd run build` y `npm.cmd run preview` → http://localhost:4173. API: `npm.cmd run server`, exclusivamente loopback 8787. No hay despliegue público.
@@ -34,13 +46,13 @@ Acceso privado en la Wi-Fi actual: **http://192.168.1.143:4174/** para el editor
 - Guardado automático IndexedDB, recuperación, 30 versiones locales y fotos. Boceto manual por cámara/archivo con calibración y medidas confirmadas, sin IA/créditos. Comparación original/reconstrucción.
 - PWA con edición/guardado offline y actualización que guarda antes de activar; si guardar falla, no recarga. 3D/PDF bajo demanda y disponibles offline después de abrirlos con conexión.
 
-## Servicios implementados; cuentas reales sin conectar
+## Servicios e integraciones
 
-Las conexiones consultadas localmente devolvieron `not_configured`: Supabase, OpenAI, Stripe e Higgsfield. No hubo llamadas de generación pagadas, cobros ni publicación. Banderas de proveedores OFF. Pruebas con respuestas controladas no equivalen a integración alojada.
+Supabase conectado y probado en el servicio alojado como se detalla arriba. OpenAI, Stripe e Higgsfield siguen `not_configured`. No hubo llamadas de generación pagadas, cobros ni publicación. Banderas de proveedores OFF. Pruebas con respuestas controladas no equivalen a integración alojada de esos otros proveedores.
 
 - Panel/endpoint protegido de diagnóstico por GET sin generar contenido. Acepta claves Supabase modernas y anteriores. Comprueba Auth, metadatos SQL, bucket privado, acceso al modelo OpenAI y credencial Stripe TEST. No acredita RLS alojado, cuota, generación ni entrega del webhook. Producción exige administrador autenticado.
 - Multimodal OpenAI Responses con esquema estricto de muros, habitaciones, aberturas, medidas y anotaciones. Reconstruye polígonos/ciclos cerrados; conserva muros sueltos sin inventar habitaciones. Escala verificable o calibración explícita; confirmación de baja confianza/ambigüedades. Diagonales editables en 2D/3D. Pruebas usan fixtures declarados, no una fotografía reconocida por proveedor real.
-- Supabase: registro/sesión/recuperación, proyectos/autoguardado opcional, sincronización con revisión optimista/conflictos, versiones/restauración. Restaurar desactiva autoguardado remoto. Fotos privadas por propietario/proyecto/SHA-256, verificación de hash/tamaño y descargas deduplicadas. RLS y transacciones probadas en PostgreSQL/WASM con roles de prueba; cuenta alojada pendiente.
+- Supabase: registro/sesión/recuperación, proyectos/autoguardado opcional, sincronización con revisión optimista/conflictos, versiones/restauración. Restaurar desactiva autoguardado remoto. Fotos privadas por propietario/proyecto/SHA-256, verificación de hash/tamaño y descargas deduplicadas. RLS, transacciones y almacenamiento también probados en el servicio real. Correo público pendiente de SMTP.
 - Comercial TEST: Gratis/Plus/Profesional/Equipos, proyecto individual 90 días, créditos, 30 de bienvenida, cuotas de proyectos, reservas/capturas/liberaciones/vencimientos, historial, checkout y webhook idempotentes. Anualidades asignan créditos mensuales. Precios/auditoría protegidos por rol de base de datos. Consulta administrativa de cuentas paginadas y detalle de saldos, operaciones, movimientos, órdenes TEST y costos estimados; sin datos privados de IA ni cambios de roles. Stripe live rechazado. Equipos todavía es tarifa: faltan miembros/invitaciones y espacios compartidos.
 - Costos IA: reserva transaccional y presupuesto UTC en microUSD. Fallos liberan créditos según estado; costo desconocido tras llamar al proveedor se cuenta conservadoramente. Estimaciones configuradas, no facturas ni techo garantizado por proveedor.
 - Imagen IA opcional: captura del modelo → PNG ilustrativo separado y asociado a firma del proyecto. API OpenAI Images/edit preparada, 15 créditos, idempotencia y reserva de costo. Requiere autorización de gasto. Nunca modifica geometría. El resultado puede alterar visualmente elementos; exige comparación y no certifica fidelidad.
@@ -50,11 +62,11 @@ Las conexiones consultadas localmente devolvieron `not_configured`: Supabase, Op
 
 Secretos únicamente en `.env` local o gestor de secretos; nunca chat ni variables `VITE_`. `.env*`, certificados, logs y artefactos excluidos de Git. `.env.example` documenta todas las variables sin valores secretos.
 
-1. Supabase exclusivo de TRAZA: URL y publishable key en Settings/API, secret key solo servidor. Frontend `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`; servidor `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`. Aplicar `supabase/schema.sql`, `commercial.sql`, `ai-budget.sql`, `image-enhancement.sql`, `admin-users.sql`, en ese orden. Configurar redirects del origen real. No usar bases de otros proyectos.
+1. Supabase ya configurado y migraciones aplicadas en el proyecto que el usuario reasignó de WhatNot a TRAZA. Variables públicas `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`; servidor `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`; token administrativo sin prefijo VITE. Pendientes SMTP y redirects HTTPS cuando haya dominio público. No usar bases de SUTIAPP/BALAM.
 2. OpenAI: `OPENAI_API_KEY` del proyecto, `OPENAI_MODEL` compatible con visión/esquema, tarifas/contexto reales, límite por operación y presupuesto diario. Imagen: modelo/estimación específicos. Claves no autorizan gasto: `ENABLE_PAID_AI`/`ENABLE_IMAGE_ENHANCEMENT` permanecen false hasta autorización explícita.
 3. Stripe sandbox/TEST: `STRIPE_SECRET_KEY=sk_test_…` en Developers/API keys y `STRIPE_WEBHOOK_SECRET=whsec_…` del webhook TEST. `ENABLE_STRIPE_TEST`/`ENABLE_COMMERCIAL_TEST` false. Admin se asigna mediante SQL confiable, nunca `user_metadata`.
 
-La pregunta de configuración ya se envió; sin respuesta. Faltan credenciales para probar nube/pagos alojados y reconocer una fotografía real mediante IA.
+Faltan credenciales SMTP, Stripe TEST y OpenAI; la nube Supabase ya se probó. No activar consumo IA ni cobros reales sin autorización.
 
 ## Normativa parcial de Hermosillo
 
@@ -79,7 +91,7 @@ Comandos: `npm.cmd test`, `npm.cmd run test:server`, `npm.cmd run build`, `npm.c
 
 ## Límites restantes
 
-No es aún un producto comercial completamente conectado. Faltan cuentas reales/pruebas alojadas; colaboración Equipos; cuotas comerciales de exportación; despliegue HTTPS autorizado; normativa integral/estructura; muros curvos, perspectiva automática de fotos, recorridos entre pisos y video generativo. Detallado no iguala un motor profesional de trazado de rayos. Teléfono físico pendiente: emulación no lo sustituye.
+No es aún un producto comercial completamente conectado. Faltan SMTP público y proveedores IA/pagos; colaboración Equipos; cuotas comerciales de exportación; despliegue HTTPS autorizado; normativa integral/estructura; muros curvos, perspectiva automática de fotos, recorridos entre pisos y video generativo. Detallado no iguala un motor profesional de trazado de rayos. Teléfono físico pendiente: emulación no lo sustituye.
 
 Nuevas dependencias `polygon-clipping`/`jsPDF` MIT; React/Vite/Three/lucide/idb/Supabase/Stripe permisivas, PGlite dev Apache/PostgreSQL, Manrope OFL. Texturas propias. Titularidad externa de recursos del prototipo no verificada.
 

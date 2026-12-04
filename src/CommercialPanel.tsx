@@ -15,7 +15,7 @@ export default function CommercialPanel({admin=false,projectId}:{admin?:boolean;
   setBusy(true);setError('');setAccount(null);setAdministration(null);setAvailable(false);setEditing(null);
   try{
    const status=await getServiceStatus();if(!current())return;
-   if(!cloudConfigured||!status.credits){setMessage('Las funciones comerciales de prueba requieren conectar la base de datos y el servidor. No hay suscripciones ni saldos activos en este dispositivo.');return;}
+   if(!cloudConfigured||!status.credits){setMessage(cloudConfigured?'El modo comercial de pruebas está desactivado. Las suscripciones y los créditos aún no están habilitados.':'Las funciones comerciales de prueba requieren conectar la base de datos y el servidor. No hay suscripciones ni saldos activos en este dispositivo.');return;}
    const session=await getSession();if(!current())return;
    if(!session){setMessage('Inicia sesión en Tu cuenta para consultar tu plan y tus operaciones.');return;}
    if(admin){const result=await getCommercialAdmin();if(!current())return;setAdministration(result as Admin);}
