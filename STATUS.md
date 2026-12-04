@@ -2,6 +2,14 @@
 
 Actualizado: 2026-12-04. Trabajo exclusivo en `traza-app`. Continuación desde `cc98802`; bloques nuevos: `5dc168d` (planificación, normativa parcial y 3D), `26232dd` (nube, reconocimiento y comercial TEST); cierre de programa medido y PWA en el commit más reciente. Prototipo `../Traza-proyecto` conservado intacto; no se modificaron otros proyectos. Mantener este único archivo de estado.
 
+## Continuación funcional activa (después de 625b2c9)
+
+- Backend completado y probado: diagnóstico real de conexiones por lecturas, claves Supabase modernas/legacy, mejora de imagen OpenAI separada del Project con firma, 15 créditos, reserva diaria de costo e idempotencia. Nueva migración `supabase/image-enhancement.sql`, aplicar después de `ai-budget.sql`. 59 pruebas HTTP/SQL/LAN aprobadas. Credenciales siguen ausentes y todos los proveedores pagados desactivados; sin cobros ni publicación.
+- En comprobación final: geometría libre/poligonal, escaleras, reconocimiento diagonal, mobiliario proporcional, PDF/DXF/PNG/GLB, recorridos y video. Trazado y exportaciones pasaron en Edge escritorio y móvil. Se corrigió dt negativo inicial del recorrido; repetir suite final y verificar grabación antes de declarar cierre.
+- Rendimiento: geometría estática agrupada por material/elemento, sombras calculadas una vez, límite de render 20 FPS móvil/30 escritorio. PDF y 3D diferidos. No son mediciones en teléfono físico.
+- LAN activa: http://192.168.1.143:4174 (solo editor, API bloqueada) y https://192.168.1.143:4443 (certificado autofirmado local). No se cambió firewall ni confianza global. Es necesario confiar el certificado en el dispositivo para contexto seguro; redirects de Auth/checkout LAN no verificados.
+- Mantener el prototipo intacto; ninguna credencial, certificado o artefacto debe entrar a Git. Las secciones inferiores describen el cierre anterior y se consolidarán al terminar las pruebas actuales.
+
 ## Ejecución y estado externo
 
 Node 24. PowerShell: `npm.cmd run dev` → http://localhost:5173; `npm.cmd run build` y `npm.cmd run preview` → http://localhost:4173. API opcional `npm.cmd run server`, loopback 8787. La PWA se verifica sobre producción, no Vite dev. No existe despliegue público. HTTPS es necesario fuera de localhost para instalar y usar service workers.

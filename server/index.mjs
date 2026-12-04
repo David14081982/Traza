@@ -2,6 +2,9 @@ import http from 'node:http';
 import { pathToFileURL } from 'node:url';
 import { createHash, randomUUID } from 'node:crypto';
 import { createCommercialService } from './commercial.mjs';
+import { createConnectionChecks } from './connections.mjs';
+import { supabaseHeaders } from './supabase-rest.mjs';
+import {imageConfiguration,createImageEnhancement} from './image-enhancement.mjs';
 import { RECOGNITION_SCHEMA, RECOGNITION_INSTRUCTIONS, validateRecognition } from './recognition-schema.mjs';
 
 // Optional, local integration server. Never enable paid providers automatically.
@@ -42,25 +45,32 @@ export function configuration(env = process.env) {
   }
   if (env.STRIPE_SECRET_KEY && !env.STRIPE_SECRET_KEY.startsWith('sk_test_')) throw new Error('Solo se permiten claves Stripe sk_test_.');
   const supabaseUrl = env.SUPABASE_URL || env.VITE_SUPABASE_URL || '';
-  const supabaseKey = env.SUPABASE_ANON_KEY || env.VITE_SUPABASE_ANON_KEY || '';
+  const supabaseKey = env.SUPABASE_PUBLISHABLE_KEY || env.VITE_SUPABASE_PUBLISHABLE_KEY || env.SUPABASE_ANON_KEY || env.VITE_SUPABASE_ANON_KEY || '';
+  const serviceKey = env.SUPABASE_SECRET_KEY || env.SUPABASE_SERVICE_ROLE_KEY || '';
+  if(supabaseUrl) {
+    const target=new URL(supabaseUrl);
+    if(target.username||target.password||target.search||target.hash||target.pathname!=='/'||target.protocol!=='https:'&&!(!production&&target.protocol==='http:'&&['localhost','127.0.0.1','[::1]'].includes(target.hostname)))throw new Error('SUPABASE_URL requiere un origen HTTPS exacto o una instancia local de desarrollo.');
+  }
+  if(supabaseKey.startsWith('sb_secret_'))throw new Error('Usa la clave pública de Supabase para el navegador; las claves secretas solo pertenecen al servidor.');
   const auth = Boolean(supabaseUrl && supabaseKey);
   const positive = name => Number.isFinite(Number(env[name])) && Number(env[name]) > 0 ? Number(env[name]) : null;
   const tariff = { input: positive('OPENAI_INPUT_USD_PER_1M'), output: positive('OPENAI_OUTPUT_USD_PER_1M'), maxCost: positive('OPENAI_MAX_COST_USD'), maxInput: positive('OPENAI_MODEL_MAX_INPUT_TOKENS') };
   const tariffConfigured = Object.values(tariff).every(value => value !== null) && Number.isSafeInteger(tariff.maxInput);
-  const commercial = auth && env.ENABLE_COMMERCIAL_TEST === 'true' && Boolean(env.SUPABASE_SERVICE_ROLE_KEY);
+  const commercial = auth && env.ENABLE_COMMERCIAL_TEST === 'true' && Boolean(serviceKey);
   const dailyBudget = positive('AI_DAILY_BUDGET_USD');
   const dailyMicros = dailyBudget === null ? null : Math.ceil(dailyBudget * 1000000);
   const budgetConfigured = Number.isSafeInteger(dailyMicros) && dailyMicros > 0 && dailyMicros <= 1000000000000;
   const aiConfigured = auth && Boolean(env.OPENAI_API_KEY && env.OPENAI_MODEL) && tariffConfigured && (!commercial || budgetConfigured);
-  const stripeConfigured = auth && Boolean(env.STRIPE_SECRET_KEY && env.STRIPE_WEBHOOK_SECRET && env.SUPABASE_SERVICE_ROLE_KEY);
+  const stripeConfigured = auth && Boolean(env.STRIPE_SECRET_KEY && env.STRIPE_WEBHOOK_SECRET && serviceKey);
   const ai = aiConfigured && env.ENABLE_PAID_AI === 'true' && (!production || commercial);
   const stripeTest = stripeConfigured && env.ENABLE_STRIPE_TEST === 'true';
+  const imageEnhancement=imageConfiguration(env,{auth,serviceKey,openaiKey:env.OPENAI_API_KEY,commercial,dailyMicros:budgetConfigured?dailyMicros:null});
   return { origin: origin.origin, supabaseUrl: supabaseUrl.replace(/\/$/, ''), supabaseKey,
-    production, tariff, commercial, dailyMicros: budgetConfigured ? dailyMicros : null, hosts: new Set(['localhost', '127.0.0.1', '[::1]', ...(production ? [origin.hostname] : [])]),
-    serviceKey: env.SUPABASE_SERVICE_ROLE_KEY || '', openaiKey: env.OPENAI_API_KEY || '', model: env.OPENAI_MODEL || '',
+    production, tariff, commercial, imageEnhancement, dailyMicros: budgetConfigured ? dailyMicros : null, hosts: new Set(['localhost', '127.0.0.1', '[::1]', ...(production ? [origin.hostname] : [])]),
+    serviceKey, openaiKey: env.OPENAI_API_KEY || '', model: env.OPENAI_MODEL || '', higgsfieldKey:env.HF_API_KEY||'',
     stripeKey: env.STRIPE_SECRET_KEY || '', webhookSecret: env.STRIPE_WEBHOOK_SECRET || '',
-    status: { auth, cloud: auth, ai, sketch: ai, stripeTest,
-      configured: { auth, ai: aiConfigured, stripeTest: stripeConfigured, commercial: auth && Boolean(env.SUPABASE_SERVICE_ROLE_KEY), tariff: tariffConfigured, dailyBudget: budgetConfigured },
+    status: { auth, cloud: auth, ai, sketch: ai, stripeTest, imageEnhancement:{configured:imageEnhancement.configured,enabled:imageEnhancement.enabled,credits:15,estimatedCostUsd:imageEnhancement.estimatedCostUsd},
+      configured: { auth, ai: aiConfigured, stripeTest: stripeConfigured, commercial: auth && Boolean(serviceKey), tariff: tariffConfigured, dailyBudget: budgetConfigured },
       enabled: { ai, stripeTest, commercial },
       billingFulfillment: stripeTest && commercial, credits: commercial, localOnly: !production } };
 }
@@ -115,6 +125,9 @@ export function createServer({ env = process.env, fetchImpl = fetch, stripeFacto
     return new Stripe(config.stripeKey, { maxNetworkRetries: 0, timeout: 15000 });
   }
   const commercial = createCommercialService(config, fetchImpl, stripeClient);
+  const enhanceImage=createImageEnhancement(config,commercial,fetchImpl);
+  const connections = createConnectionChecks(config, fetchImpl);
+  const diagnosticAttempts = new Map();
   return http.createServer(async (req, res) => {
     const send = (status, data) => { res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }); res.end(JSON.stringify(data)); };
     let reservation, moneyReservation, costEstimate, maximumMicros;
@@ -126,7 +139,25 @@ export function createServer({ env = process.env, fetchImpl = fetch, stripeFacto
       try { host = new URL(`http://${req.headers.host}`).hostname; } catch { throw fail(403, 'Host no permitido.'); }
       if (!config.hosts.has(host)) throw fail(403, 'Host no permitido.');
       if (req.headers.origin && req.headers.origin !== config.origin) throw fail(403, 'Origen no permitido.');
-      if (req.method === 'GET' && route === '/api/status') return send(200, config.status);
+      if (req.method === 'GET' && route === '/api/status') return send(200, {...config.status,verification:connections.summary()});
+      if(route==='/api/connections'&&['GET','POST'].includes(req.method)) {
+        let actor='local';
+        if(config.production||req.headers.forwarded||req.headers['x-forwarded-for']) {
+          const user=await authenticate(req);actor=user.id;
+          if(!config.serviceKey)throw fail(503,'Configura la clave privada del servidor para verificar permisos de administración.');
+          const access=await fetchImpl(`${config.supabaseUrl}/rest/v1/commercial_admins?select=user_id&user_id=eq.${encodeURIComponent(user.id)}&limit=1`,{method:'GET',headers:supabaseHeaders(config.serviceKey),redirect:'error',signal:AbortSignal.timeout(10000)});
+          if(!access.ok)throw fail(403,'No se pudieron verificar permisos de administración. Revisa la migración comercial.');
+          const rows=await access.json();if(!Array.isArray(rows)||!rows.some(row=>row.user_id===user.id))throw fail(403,'Se requiere una cuenta administradora.');
+        }
+        if(req.method==='GET')return send(200,connections.snapshot());
+        if(req.headers.origin!==config.origin)throw fail(403,'La comprobación requiere el origen exacto de TRAZA.');
+        if(!req.headers['content-type']?.startsWith('application/json'))throw fail(415,'Envía application/json.');
+        let input;try{input=JSON.parse((await body(req,1024)).toString('utf8'));}catch(error){if(error.status)throw error;throw fail(400,'JSON inválido.');}
+        if(!input||typeof input!=='object'||Array.isArray(input)||Object.keys(input).some(key=>key!=='provider'))throw fail(400,'Solo se admite el proveedor que quieres comprobar. Las claves se configuran en el servidor.');
+        const now=Date.now();for(const [key,entry] of diagnosticAttempts)if(entry.until<now)diagnosticAttempts.delete(key);
+        const entry=diagnosticAttempts.get(actor)||{count:0,until:now+60000};if(++entry.count>3)throw fail(429,'Espera un minuto antes de repetir las comprobaciones.');diagnosticAttempts.set(actor,entry);
+        return send(200,await connections.verify(input.provider));
+      }
       if (req.method === 'GET' && ['/api/account', '/api/admin'].includes(route)) {
         if (!config.commercial) throw fail(503, 'El servicio comercial de pruebas está desactivado.');
         const user = await authenticate(req);
@@ -143,22 +174,23 @@ export function createServer({ env = process.env, fetchImpl = fetch, stripeFacto
         if (event.livemode !== false) throw fail(400, 'Eventos de producción bloqueados.');
         if (config.status.billingFulfillment) return send(200, await commercial.webhook(event));
         const response = await fetchImpl(`${config.supabaseUrl}/rest/v1/billing_events?on_conflict=id`, {
-          method: 'POST', headers: { apikey: config.serviceKey, Authorization: `Bearer ${config.serviceKey}`, 'Content-Type': 'application/json', Prefer: 'resolution=ignore-duplicates' },
+          method: 'POST', headers: { ...supabaseHeaders(config.serviceKey), 'Content-Type': 'application/json', Prefer: 'resolution=ignore-duplicates' },
           body: JSON.stringify({ id: event.id, event_type: event.type, payload: event, test_mode: true }), signal: AbortSignal.timeout(10000),
         });
         if (!response.ok) throw fail(502, 'No se pudo registrar el evento; Stripe puede reintentar.');
         return send(200, { received: true, testMode: true, fulfillment: false });
       }
-      if (!['/api/interpret', '/api/sketch', '/api/billing/checkout', '/api/billing/cancel', '/api/admin/prices'].includes(route)) throw fail(404, 'Servicio no encontrado.');
+      if (!['/api/interpret', '/api/sketch', '/api/image-enhancement', '/api/billing/checkout', '/api/billing/cancel', '/api/admin/prices'].includes(route)) throw fail(404, 'Servicio no encontrado.');
       if (!req.headers['content-type']?.startsWith('application/json')) throw fail(415, 'Envía application/json.');
       // Check disabled capabilities before parsing uploads or contacting any external service.
-      const enabled = route.startsWith('/api/billing/') ? config.status.stripeTest && (route !== '/api/billing/cancel' || config.commercial) : route === '/api/admin/prices' ? config.commercial : config.status.ai;
+      const enabled = route==='/api/image-enhancement'?config.imageEnhancement.enabled:route.startsWith('/api/billing/') ? config.status.stripeTest && (route !== '/api/billing/cancel' || config.commercial) : route === '/api/admin/prices' ? config.commercial : config.status.ai;
       if (!enabled) throw fail(503, 'Servicio externo desactivado. La edición y generación local siguen disponibles.');
       const user = await authenticate(req);
       let input;
-      try { input = JSON.parse((await body(req, route === '/api/sketch' ? 6 * 1024 * 1024 : 20000)).toString('utf8')); }
+      try { input = JSON.parse((await body(req, ['/api/sketch','/api/image-enhancement'].includes(route) ? 6 * 1024 * 1024 : 20000)).toString('utf8')); }
       catch (error) { if (error.status) throw error; throw fail(400, 'JSON inválido.'); }
       if (!input || typeof input !== 'object' || Array.isArray(input)) throw fail(400, 'Solicitud inválida.');
+      if(route==='/api/image-enhancement')return send(200,await enhanceImage(user,input));
       if (route === '/api/admin/prices') return send(200, await commercial.updatePrice(user.id, input));
       if (route === '/api/billing/cancel') return send(200, await commercial.cancel(user.id));
       if (route === '/api/billing/checkout') {

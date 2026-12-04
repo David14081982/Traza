@@ -42,6 +42,26 @@ test('real SQL migrations, RLS, revisions and TEST commercial accounting', { tim
     `)
     await db.exec(await readFile(new URL('../supabase/schema.sql', import.meta.url), 'utf8'))
     await db.exec(await readFile(new URL('../supabase/commercial.sql', import.meta.url), 'utf8'))
+    await db.exec(await readFile(new URL('../supabase/image-enhancement.sql', import.meta.url), 'utf8'))
+
+    await t.test('advanced render reserves and captures exactly 15 credits with immutable replay and service-only permission', async () => {
+      const owner=await user(), id=randomUUID()
+      assert.equal((await reserve(owner,id,'render')).status,'held')
+      assert.equal((await snapshot(owner)).balances.available,15)
+      assert.equal((await snapshot(owner)).balances.reserved,15)
+      assert.equal((await reserve(owner,id,'render')).replayed,true)
+      await assert.rejects(()=>reserve(owner,id,'sketch'),/identity mismatch/)
+      await assert.rejects(()=>asUser(owner,'select public.reserve_credits($1,$2,$3,$4)',[owner,randomUUID(),'render','a'.repeat(64)]),/permission denied/)
+      await assert.rejects(()=>asUser(owner,'select public.image_enhancement_capability()'),/permission denied/)
+      const result={imageDataUrl:'mock-test-only',sourceSignature:'a'.repeat(64),geometryModified:false}
+      assert.equal((await settle(owner,id,true,result)).status,'captured')
+      assert.deepEqual((await reserve(owner,id,'render')).result,result)
+      assert.equal((await snapshot(owner)).balances.available,15)
+      const failed=randomUUID();await reserve(owner,failed,'render');await settle(owner,failed,false)
+      assert.equal((await snapshot(owner)).balances.available,15)
+      const capability=(await service('select public.image_enhancement_capability() as data')).rows[0].data
+      assert.deepEqual(capability,{version:1,credits:15,kind:'render'})
+    })
 
     await t.test('two owners see only their projects and immutable revisions', async () => {
       const a = await user(), b = await user(), pa = randomUUID(), pb = randomUUID()

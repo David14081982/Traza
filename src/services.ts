@@ -2,11 +2,12 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { parseProject, type Project, type ReferenceImage } from './engine';
 
 const url = import.meta.env.VITE_SUPABASE_URL as string | undefined;
-const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
+const anonKey = (import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || import.meta.env.VITE_SUPABASE_ANON_KEY) as string | undefined;
 export const cloudConfigured = Boolean(url && anonKey);
 let clientPromise: Promise<SupabaseClient> | undefined;
 export async function getCloudClient() {
   if (!cloudConfigured) throw new Error('La nube no está configurada. Tus proyectos se guardan en este dispositivo.');
+  if(anonKey?.startsWith('sb_secret_'))throw new Error('La configuración pública contiene una clave privada. Retírala y usa la clave publicable de Supabase.');
   clientPromise ??= import('@supabase/supabase-js').then(({ createClient }) => createClient(url!, anonKey!, {
     auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'pkce' },
   }));
@@ -133,7 +134,7 @@ export async function getSketchUrl(path: string) {
   if (error) throw error;
   return data.signedUrl;
 }
-export type ServiceStatus = { auth: boolean; cloud: boolean; ai: boolean; sketch: boolean; stripeTest: boolean; billingFulfillment: boolean; credits: boolean; localOnly: boolean; configured?: {auth:boolean;ai:boolean;stripeTest:boolean;commercial:boolean;tariff:boolean;dailyBudget:boolean}; enabled?: {ai:boolean;stripeTest:boolean;commercial:boolean} };
+export type ServiceStatus = { imageEnhancement?:{configured:boolean;enabled:boolean;credits:number;estimatedCostUsd:number|null}; auth: boolean; cloud: boolean; ai: boolean; sketch: boolean; stripeTest: boolean; billingFulfillment: boolean; credits: boolean; localOnly: boolean; configured?: {auth:boolean;ai:boolean;stripeTest:boolean;commercial:boolean;tariff:boolean;dailyBudget:boolean}; enabled?: {ai:boolean;stripeTest:boolean;commercial:boolean} };
 export async function getServiceStatus(): Promise<ServiceStatus> {
   try {
     const response = await fetch('/api/status', { signal: AbortSignal.timeout(3000) });
@@ -144,9 +145,9 @@ export async function getServiceStatus(): Promise<ServiceStatus> {
 export type ArchitecturalRequirements = { lot: { width: number | null; depth: number | null }; rooms: { name: string; width: number | null; depth: number | null; count: number; dimensionsConfirmed: boolean }[]; notes: string[]; missingMeasurements: string[] };
 export type Interpretation = { requirements: ArchitecturalRequirements; source: 'openai'; geometryValidated: false };
 export type SketchInterpretation = { recognition: import('../server/recognition-schema.mjs').SketchRecognition; source: 'openai'; geometryValidated: false };
-async function api<T>(path: string, body?: unknown): Promise<T> {
-  const session = await getSession();
-  const response = await fetch(path, { method: body === undefined ? 'GET' : 'POST', headers: { 'Content-Type': 'application/json', ...(session ? { Authorization: `Bearer ${session.access_token}` } : {}) }, ...(body === undefined ? {} : {body: JSON.stringify(body)}), signal: AbortSignal.timeout(70000) });
+async function api<T>(path: string, body?: unknown, diagnostic = false): Promise<T> {
+  const session = await getSession().catch(error=>{if(!diagnostic)throw error;return null;});
+  const response = await fetch(path, { method: body === undefined ? 'GET' : 'POST', headers: { 'Content-Type': 'application/json', ...(session ? { Authorization: `Bearer ${session.access_token}` } : {}) }, ...(body === undefined ? {} : {body: JSON.stringify(body)}), signal: AbortSignal.timeout(path==='/api/image-enhancement'?120000:70000) });
   let result;
   try { result = await response.json(); } catch { throw new Error('El servidor de integraciones no está disponible.'); }
   if (!response.ok) throw new Error(result.error || 'No se pudo completar la operación.');
@@ -173,3 +174,10 @@ export const getCommercialAdmin = () => api<CommercialAdmin>('/api/admin');
 export const updateCommercialPrice = (input: {product:string;amount:number;active:boolean;reason:string}) => api<{updated:true;testMode:true}>('/api/admin/prices', input);
 export const createTestCheckout = (product: string, projectId?: string) => api<{ url: string; orderId?: string; testMode: true; fulfillment: boolean }>('/api/billing/checkout', { product, projectId, orderId: crypto.randomUUID() });
 export const cancelTestSubscription = () => api<{testMode:true;cancelAtPeriodEnd:true;periodEnd:string;message:string}>('/api/billing/cancel', {});
+export type ConnectionProvider = 'supabase'|'openai'|'stripe'|'higgsfield';
+export type ServiceConnection = {provider:ConnectionProvider;configured:boolean;verified:boolean;credentialVerified:boolean;state:'not_configured'|'not_checked'|'verified'|'partial'|'failed';checkedAt:string|null;stale:boolean;missingVariables:string[];checks:{id:string;state:'verified'|'failed';code?:string}[];migrations:{id:string;state:'present'|'missing'|'unknown';missingObjects:string[]}[];notes:string[]};
+export type ServiceConnectionsStatus = {readOnly:true;paidOperationsPerformed:false;providers:ServiceConnection[]};
+export const getServiceConnections = () => api<ServiceConnectionsStatus>('/api/connections',undefined,true);
+export const verifyServiceConnections = (provider:ConnectionProvider|'all'='all') => api<ServiceConnectionsStatus>('/api/connections',{provider},true);
+
+export const enhanceProjectImage = (input:{imageDataUrl:string;sourceSignature:string;prompt:string;operationId:string;confirmCost:true}) => api<import('./imageEnhancement').EnhancedImage>('/api/image-enhancement',input);

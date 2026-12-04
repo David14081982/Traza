@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { supabaseHeaders } from './supabase-rest.mjs';
 
 const error = (status, message) => Object.assign(new Error(message), { status });
 const uuid = value => typeof value === 'string' && /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(value);
@@ -7,7 +8,7 @@ const stripeId = value => typeof value === 'string' ? value : value?.id;
 export function createCommercialService(config, fetchImpl, stripeClient) {
   async function rpc(name, args) {
     const response = await fetchImpl(`${config.supabaseUrl}/rest/v1/rpc/${name}`, {
-      method: 'POST', headers: { apikey: config.serviceKey, Authorization: `Bearer ${config.serviceKey}`, 'Content-Type': 'application/json' },
+      method: 'POST', headers: { ...supabaseHeaders(config.serviceKey), 'Content-Type': 'application/json' },
       body: JSON.stringify(args), signal: AbortSignal.timeout(15000),
     });
     let value;
@@ -53,7 +54,7 @@ export function createCommercialService(config, fetchImpl, stripeClient) {
       }, { idempotencyKey: `traza-test-${order.id}` });
       if (session.livemode !== false || !session.url?.startsWith('https://checkout.stripe.com/')) throw error(502, 'Respuesta de pago de prueba inválida.');
       const response = await fetchImpl(`${config.supabaseUrl}/rest/v1/commercial_orders?id=eq.${order.id}&user_id=eq.${userId}`, {
-        method: 'PATCH', headers: { apikey: config.serviceKey, Authorization: `Bearer ${config.serviceKey}`, 'Content-Type': 'application/json' },
+        method: 'PATCH', headers: { ...supabaseHeaders(config.serviceKey), 'Content-Type': 'application/json' },
         body: JSON.stringify({ checkout_id: session.id }), signal: AbortSignal.timeout(10000),
       });
       if (!response.ok) throw error(502, 'No se pudo asociar la sesión de prueba a la orden.');
