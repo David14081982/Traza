@@ -84,7 +84,7 @@ test('installed production PWA preserves the project and visited 3D when offline
   expect(errors).toEqual([]);
 });
 
-test('saved categories, comparison, free limit and JSON restore work through the UI', async ({ page }) => {
+test('saved categories, comparison, free access and JSON restore work through the UI', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Guardar Departamentos para rentar', exact: true }).tap();
   await page.getByRole('button', { name: 'Guardados', exact: true }).tap();
@@ -102,13 +102,15 @@ test('saved categories, comparison, free limit and JSON restore work through the
   const saved = JSON.parse(backup.toString('utf8'));
   await page.getByRole('button', { name: 'Volver a proyectos' }).tap();
   await page.getByRole('button', { name: 'Nuevo proyecto' }).tap();
+  await page.getByRole('textbox', { name: 'Nombre del proyecto', exact: true }).fill('Segundo proyecto gratis');
   await page.getByRole('button', { name: 'Continuar', exact: true }).tap();
   await page.getByRole('button', { name: 'Generar distribución editable' }).tap();
-  await expect(page.getByRole('alert')).toContainText('1 proyecto activo');
-  await page.getByRole('button', { name: 'Proyectos', exact: true }).tap();
+  await expect(page.getByTestId('room')).toHaveCount(19);
+  await page.getByRole('button', { name: 'Volver a proyectos' }).tap();
+  await expect(page.locator('.project-card')).toHaveCount(2);
   page.once('dialog', dialog => dialog.accept());
   await page.getByRole('button', { name: 'Eliminar Proyecto sin conexión', exact: true }).tap();
-  await expect(page.getByRole('heading', { name: 'Tu próximo espacio empieza aquí.' })).toBeVisible();
+  await expect(page.locator('.project-card')).toHaveCount(1);
   await page.locator('input[type="file"][accept=".json,application/json"]').setInputFiles({ name: 'traza-restaurado.json', mimeType: 'application/json', buffer: backup });
   await expect(page.getByTestId('room')).toHaveCount(19);
   const restored = JSON.parse((await projectDownload(page)).toString('utf8'));
