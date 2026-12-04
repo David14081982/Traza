@@ -1,0 +1,100 @@
+import { describe, expect, it } from 'vitest'
+import { blankProject, createProject, defaultRoom, getWallSegments, parseProject, rotateRoom, validateProject, type Project } from './engine'
+
+const input = { name: 'Departamentos', category: 'Departamentos', width: 14, depth: 18, description: 'Departamentos de 4 × 7 metros con baño y cocina' }
+describe('architectural model', () => {
+  it('fits six 4 × 7 apartments with real bathrooms, kitchens and connected common access', () => {
+    const p = createProject(input)
+    expect(p.rooms.filter(r => r.name.startsWith('Depto.'))).toHaveLength(6)
+    expect(p.rooms.filter(r => r.name.startsWith('Baño'))).toHaveLength(6)
+    expect(p.rooms.filter(r => r.name.startsWith('Cocina'))).toHaveLength(6)
+    expect(p.rooms.every(r => r.x >= 0 && r.y >= 0 && r.x + r.width <= 14 && r.y + r.depth <= 18)).toBe(true)
+    expect(validateProject(p).filter(i => i.severity === 'error' || i.message.includes('sin conexión'))).toEqual([])
+    expect(parseProject(JSON.parse(JSON.stringify(p)))).toEqual(p)
+  })
+  it('does not pretend an impossible request fits', () => {
+    const p = createProject({ ...input, width: 3, depth: 6 })
+    expect(p.rooms).toHaveLength(0)
+    expect(p.notes.join(' ')).toContain('No cabe')
+  })
+  it('extracts unit dimensions after the terrain dimensions in the full language request', () => {
+    const p = createProject({ ...input, description: 'Tengo un terreno de 14 × 18 metros. Quiero construir la mayor cantidad posible de departamentos de 4 × 7 metros, con baño, cocina, ventilación y acceso común.' })
+    expect(p.rooms.filter(r => r.name.startsWith('Depto.'))).toHaveLength(6)
+    expect(validateProject(p).filter(i => i.severity === 'error')).toEqual([])
+  })
+  it('preserves non-square room center and openings through four clockwise rotations', () => {
+    const r = { ...defaultRoom(2, 4), width: 4, depth: 7 }
+    r.doors = [{ id: 'east', wall: 'east', offset: 2, width: .9, height: 2.1, sill: 0 }]
+    const turned = rotateRoom(r)
+    expect(turned.width).toBe(7)
+    expect(turned.depth).toBe(4)
+    expect(turned.doors[0].wall).toBe('south')
+    expect(turned.doors[0].offset).toBeCloseTo(4.1)
+    const original = rotateRoom(rotateRoom(rotateRoom(turned)))
+    expect(original.x).toBe(r.x)
+    expect(original.y).toBe(r.y)
+    expect(original.doors[0].offset).toBeCloseTo(2)
+    expect(original.windows[0].offset).toBeCloseTo(r.windows[0].offset)
+  })
+  it('does not treat a fully enclosed courtyard as an exterior exit', () => {
+    const p = blankProject({ ...input, width: 10, depth: 10 })
+    const top = { ...defaultRoom(0, 0), width: 10, depth: 3 }, bottom = { ...defaultRoom(0, 7), width: 10, depth: 3 }, left = { ...defaultRoom(0, 3), width: 3, depth: 4 }, right = { ...defaultRoom(7, 3), width: 3, depth: 4 }
+    bottom.doors = []; left.doors = []; right.doors = []
+    top.doors = [{ id: 'courtyard', wall: 'south', offset: 4, width: 1, height: 2, sill: 0 }]
+    p.rooms = [top, bottom, left, right]
+    expect(validateProject(p).some(i => i.roomId === top.id && i.message.includes('sin conexión'))).toBe(true)
+  })
+  it('creates real door and window holes without duplicate shared solids', () => {
+    const p = blankProject(input)
+    const a = defaultRoom(0, 0), b = defaultRoom(3, 0)
+    a.doors = [{ id: 'a', wall: 'east', offset: 1, width: 1, height: 2, sill: 0 }]
+    b.doors = [{ id: 'b', wall: 'west', offset: 1, width: 1, height: 2, sill: 0 }]
+    a.windows = [{ id: 'window', wall: 'north', offset: 1, width: 1, height: 1, sill: 1 }]
+    b.windows = []
+    p.rooms = [a, b]
+    const segments = getWallSegments(p)
+    expect(segments.some(w => w.x1 === 3 && w.x2 === 3 && w.y1 < 1.5 && w.y2 > 1.5 && w.bottom < 1 && w.bottom + w.height > 1)).toBe(false)
+    expect(segments.some(w => w.y1 === 0 && w.y2 === 0 && w.x1 < 1.5 && w.x2 > 1.5 && w.bottom < 1.5 && w.bottom + w.height > 1.5)).toBe(false)
+    expect(segments.some(w => w.x1 === 3 && w.x2 === 3 && w.bottom >= 2)).toBe(true)
+    const keys = segments.map(w => [w.x1, w.y1, w.x2, w.y2, w.bottom, w.height].join(','))
+    expect(new Set(keys).size).toBe(keys.length)
+  })
+  it('detects bounds, overlapping spaces, blocked doors and unreachable rooms', () => {
+    const p = blankProject(input)
+    const a = defaultRoom(0, 0), b = defaultRoom(3, 0), c = defaultRoom(13, 17)
+    a.doors = [{ id: 'a', wall: 'east', offset: 1, width: 1, height: 2, sill: 0 }]
+    b.doors = []
+    p.rooms = [a, b, c, { ...defaultRoom(1, 1), name: 'Colisión' }]
+    const messages = validateProject(p).map(i => i.message).join('\n')
+    expect(messages).toContain('fuera del terreno')
+    expect(messages).toContain('superponen')
+    expect(messages).toContain('alinea ambas aperturas')
+    expect(messages).toContain('sin conexión')
+    expect(messages).toContain('no tiene puertas')
+  })
+  it('rejects untrusted malformed imports and preserves only schema fields', () => {
+    const p = blankProject(input)
+    expect(() => parseProject({ ...p, plot: { width: NaN, depth: 18 } })).toThrow()
+    expect(() => parseProject({ ...p, rooms: [{ ...defaultRoom(), doors: [{}] }] })).toThrow()
+    expect(() => parseProject({ ...p, levels: [] })).toThrow()
+    expect(() => parseProject({ ...p, furniture: [{ ...defaultRoom(), rotation: 0, color: 'url(bad)' }] })).toThrow()
+    const r = defaultRoom()
+    expect(() => parseProject({ ...p, rooms: [r, r] })).toThrow()
+    expect((parseProject({ ...p, arbitrary: 'discarded' }) as Project & { arbitrary?: string }).arbitrary).toBeUndefined()
+  })
+  it('validates openings against both horizontal and vertical wall dimensions', () => {
+    const p = blankProject(input), r = defaultRoom()
+    r.doors[0].offset = 2.9
+    r.windows[0].sill = 2.5
+    p.rooms = [r]
+    expect(validateProject(p).filter(i => i.message.includes('apertura fuera'))).toHaveLength(2)
+  })
+  it('detects rotated furniture collisions and distinguishes separated objects', () => {
+    const p = blankProject(input)
+    const f = { id: 'table', name: 'Mesa', x: 2, y: 2, width: 2, depth: 1, height: 1, rotation: 45, level: 0, color: '#888888' }
+    p.furniture = [f, { ...f, id: 'chair', name: 'Silla', x: 2.5, y: 2.5, rotation: -45 }]
+    expect(validateProject(p).some(i => i.message.includes('colisión entre mobiliario'))).toBe(true)
+    p.furniture[1].x = 8
+    expect(validateProject(p).some(i => i.message.includes('colisión entre mobiliario'))).toBe(false)
+  })
+})

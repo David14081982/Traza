@@ -1,0 +1,244 @@
+export type Wall = 'north' | 'south' | 'east' | 'west'
+export interface Opening { id: string; wall: Wall; offset: number; width: number; height: number; sill: number }
+export interface Room { id: string; name: string; x: number; y: number; width: number; depth: number; height: number; level: number; color: string; doors: Opening[]; windows: Opening[] }
+export interface Furniture { id: string; name: string; x: number; y: number; width: number; depth: number; height: number; rotation: number; level: number; color: string }
+export interface Level { id: number; name: string; elevation: number }
+export interface Project { id: string; name: string; category: string; createdAt: string; updatedAt: string; plot: { width: number; depth: number }; rooms: Room[]; furniture: Furniture[]; levels: Level[]; notes: string[]; description: string }
+export interface Issue { id: string; severity: 'error' | 'warning' | 'info'; message: string; roomId?: string }
+export interface WallSegment { id: string; roomId: string; x1: number; y1: number; x2: number; y2: number; bottom: number; height: number; level: number; thickness: number; color: string }
+export interface ProjectInput { name: string; category: string; width: number; depth: number; description: string }
+const EPS = 0.001
+const near = (a: number, b: number) => Math.abs(a - b) < EPS
+export const uid = () => globalThis.crypto?.randomUUID?.() ?? `traza-${Date.now()}-${Math.random().toString(36).slice(2)}`
+export const defaultRoom = (x = 0, y = 0, level = 0): Room => ({ id: uid(), name: 'Habitación', x, y, width: 3, depth: 3, height: 2.8, level, color: '#b4c8bd', doors: [{ id: uid(), wall: 'south', offset: 1, width: .9, height: 2.1, sill: 0 }], windows: [{ id: uid(), wall: 'north', offset: 1, width: 1, height: 1.1, sill: 1 }] })
+/** Rotate a rectangular room clockwise about its center, preserving opening locations. */
+export function rotateRoom(room: Room): Room {
+  const walls: Record<Wall, Wall> = { north: 'east', east: 'south', south: 'west', west: 'north' }
+  const turn = (o: Opening): Opening => ({ ...o, wall: walls[o.wall], offset: o.wall === 'east' || o.wall === 'west' ? room.depth - o.offset - o.width : o.offset })
+  return { ...room, x: room.x + (room.width - room.depth) / 2, y: room.y + (room.depth - room.width) / 2, width: room.depth, depth: room.width, doors: room.doors.map(turn), windows: room.windows.map(turn) }
+}
+const opening = (wall: Wall, offset: number, width = .9, window = false): Opening => ({ id: uid(), wall, offset, width, height: window ? 1 : 2.1, sill: window ? 1.1 : 0 })
+export function blankProject(input: ProjectInput): Project {
+  if (![input.width, input.depth].every(n => Number.isFinite(n) && n >= 1 && n <= 1000)) throw new Error('El terreno debe medir entre 1 y 1000 metros por lado.')
+  const now = new Date().toISOString()
+  return { id: uid(), name: input.name.trim() || 'Mi proyecto', category: input.category, createdAt: now, updatedAt: now, plot: { width: input.width, depth: input.depth }, description: input.description, rooms: [], furniture: [], levels: [{ id: 0, name: 'Planta baja', elevation: 0 }], notes: [] }
+}
+export function createProject(input: ProjectInput): Project {
+  const p = blankProject(input)
+  const text = `${input.category} ${input.description}`.toLowerCase()
+  const apartment = /departament|apartament/.test(text)
+  const sizePattern = /(\d+(?:[.,]\d+)?)\s*(?:m(?:etros)?\s*)?[x×]\s*(\d+(?:[.,]\d+)?)/gi
+  const unitPhrase = input.description.match(/(?:departamentos?|apartamentos?)\s*(?:de\s*)?(\d+(?:[.,]\d+)?)\s*(?:m(?:etros)?\s*)?[x×]\s*(\d+(?:[.,]\d+)?)/i)
+  const size = unitPhrase ?? [...input.description.matchAll(sizePattern)].at(-1)
+  const uw = apartment && size ? Number(size[1].replace(',', '.')) : 4
+  const ud = apartment && size ? Number(size[2].replace(',', '.')) : 7
+  const corridor = 1.2
+  const colors = ['#abc7b6', '#bcc8db', '#dbcbb1', '#cdbbce', '#b6cbd0', '#d5c1b0']
+  const addUnit = (x: number, y: number, w: number, d: number, entrance: 'north' | 'south', n: number) => {
+    const bathW = Math.min(1.7, w * .42), serviceD = Math.min(2.4, d * .36)
+    const serviceY = entrance === 'south' ? y : y + d - serviceD
+    const mainY = entrance === 'south' ? y + serviceD : y
+    const join: Wall = entrance === 'south' ? 'north' : 'south'
+    const opposite: Wall = entrance === 'south' ? 'south' : 'north'
+    const c = colors[(n - 1) % colors.length]
+    const base = { height: 2.8, level: 0, color: c }
+    const main: Room = { ...base, id: uid(), name: `${apartment ? 'Depto.' : 'Estancia'} ${n}`, x, y: mainY, width: w, depth: d - serviceD, doors: [opening(entrance, Math.max(.1, (w - .9) / 2)), opening(join, .35, .8), opening(join, bathW + .25, .8)], windows: [opening(entrance, .15, Math.min(.8, w * .2), true)] }
+    const bath: Room = { ...base, id: uid(), name: `Baño ${n}`, x, y: serviceY, width: bathW, depth: serviceD, doors: [opening(opposite, .35, .8)], windows: [opening(join, .4, .6, true)] }
+    const kitchen: Room = { ...base, id: uid(), name: `Cocina ${n}`, x: x + bathW, y: serviceY, width: w - bathW, depth: serviceD, doors: [opening(opposite, .25, .8)], windows: [opening(join, .25, Math.min(1, w - bathW - .5), true)] }
+    p.rooms.push(main, bath, kitchen)
+    p.furniture.push({ id: uid(), name: 'Cocina integral', x: kitchen.x + .15, y: kitchen.y + (entrance === 'south' ? .1 : serviceD - .65), width: Math.max(.6, kitchen.width - .3), depth: .55, height: .9, rotation: 0, level: 0, color: '#8d7560' })
+  }
+  if (apartment && uw >= 3 && ud >= 4 && uw <= input.width && ud + corridor <= input.depth) {
+    const columns = Math.min(8, Math.floor(input.width / uw))
+    const bands = Math.min(4, Math.floor(input.depth / (2 * ud + corridor)))
+    let n = 0
+    if (bands) {
+      for (let b = 0; b < bands; b++) {
+        const cy = b * (ud * 2 + corridor) + ud
+        for (let col = 0; col < columns; col++) {
+          addUnit(col * uw, cy - ud, uw, ud, 'south', ++n)
+          addUnit(col * uw, cy + corridor, uw, ud, 'north', ++n)
+        }
+        p.rooms.push({ ...defaultRoom(0, cy), name: 'Acceso común abierto', width: columns * uw, depth: corridor, color: '#ddd8cb', doors: [opening('west', .15, .9), opening('east', .15, .9), ...Array.from({ length: columns }, (_, col) => [opening('north', col * uw + (uw - .9) / 2), opening('south', col * uw + (uw - .9) / 2)]).flat()], windows: Array.from({ length: columns }, (_, col) => [opening('north', col * uw + .15, Math.min(.8, uw * .2), true), opening('south', col * uw + .15, Math.min(.8, uw * .2), true)]).flat() })
+      }
+    } else {
+      for (let col = 0; col < columns; col++) addUnit(col * uw, 0, uw, ud, 'south', ++n)
+      p.rooms.push({ ...defaultRoom(0, ud), name: 'Acceso común abierto', width: columns * uw, depth: corridor, color: '#ddd8cb', doors: [opening('west', .15), opening('east', .15), ...Array.from({ length: columns }, (_, col) => opening('north', col * uw + (uw - .9) / 2))], windows: Array.from({ length: columns }, (_, col) => opening('north', col * uw + .15, Math.min(.8, uw * .2), true)) })
+    }
+    p.notes.push(`${n} unidades de ${uw} × ${ud} m con baño, cocina y paso común de ${corridor} m. Distribución determinista; no se demuestra un máximo global.`, 'Las ventanas hacia el paso común requieren revisar iluminación y ventilación con un profesional. El paso se propone abierto y no se representa una cubierta.')
+  } else if (apartment) {
+    p.notes.push(`No cabe una unidad de ${uw} × ${ud} m más el paso común de ${corridor} m con esta orientación, o sus dimensiones no permiten este esquema. Amplía el terreno, cambia las dimensiones o dibuja una alternativa.`)
+  } else if (input.width >= 3 && input.depth >= 4) {
+    addUnit(0, 0, Math.min(input.width, 8), Math.min(input.depth, 10), 'south', 1)
+    p.notes.push('Esquema inicial con estancia, baño y cocina. Ajusta las habitaciones según tu programa; el generador local no interpreta libremente todas las instrucciones.')
+  } else {
+    p.notes.push('El terreno es demasiado pequeño para el esquema automático. Puedes dibujar espacios manualmente.')
+  }
+  p.notes.push('Anteproyecto geométrico en metros. No verifica normativa, estructura, instalaciones, accesibilidad reglamentaria ni permisos.')
+  return p
+}
+
+type Boundary = { room: Room; wall: Wall; axis: 'x' | 'y'; coordinate: number; start: number; end: number }
+function boundaries(r: Room): Boundary[] {
+  return [{ room: r, wall: 'north', axis: 'x', coordinate: r.y, start: r.x, end: r.x + r.width }, { room: r, wall: 'south', axis: 'x', coordinate: r.y + r.depth, start: r.x, end: r.x + r.width }, { room: r, wall: 'west', axis: 'y', coordinate: r.x, start: r.y, end: r.y + r.depth }, { room: r, wall: 'east', axis: 'y', coordinate: r.x + r.width, start: r.y, end: r.y + r.depth }]
+}
+/** Shared wall geometry for SVG and WebGL. Window/door voids have no solid boxes. Heights are relative to the named level. */
+export function getWallSegments(p: Project): WallSegment[] {
+  const groups = new Map<string, Boundary[]>()
+  for (const r of p.rooms) {
+    if (![r.x, r.y, r.width, r.depth, r.height].every(Number.isFinite) || r.width <= 0 || r.depth <= 0 || r.height <= 0) continue
+    for (const b of boundaries(r)) { const key = `${r.level}:${b.axis}:${b.coordinate.toFixed(4)}`; groups.set(key, [...(groups.get(key) ?? []), b]) }
+  }
+  const result: WallSegment[] = []
+  for (const [key, bs] of groups) {
+    const xs = new Set<number>()
+    for (const b of bs) {
+      xs.add(b.start); xs.add(b.end)
+      for (const o of [...b.room.doors, ...b.room.windows].filter(o => o.wall === b.wall)) {
+        xs.add(Math.max(b.start, Math.min(b.end, b.start + o.offset))); xs.add(Math.max(b.start, Math.min(b.end, b.start + o.offset + o.width)))
+      }
+    }
+    const xx = [...xs].sort((a, b) => a - b)
+    for (let i = 0; i < xx.length - 1; i++) {
+      const mid = (xx[i] + xx[i + 1]) / 2
+      const active = bs.filter(b => mid > b.start - EPS && mid < b.end + EPS)
+      const zs = new Set<number>([0])
+      for (const b of active) {
+        zs.add(b.room.height)
+        for (const o of [...b.room.doors, ...b.room.windows].filter(o => o.wall === b.wall && mid > b.start + o.offset && mid < b.start + o.offset + o.width)) { zs.add(Math.max(0, Math.min(b.room.height, o.sill))); zs.add(Math.max(0, Math.min(b.room.height, o.sill + o.height))) }
+      }
+      const zz = [...zs].sort((a, b) => a - b)
+      for (let j = 0; j < zz.length - 1; j++) {
+      const z = (zz[j] + zz[j + 1]) / 2
+      const solid = active.find(b => z < b.room.height && ![...b.room.doors, ...b.room.windows].some(o => o.wall === b.wall && mid > b.start + o.offset && mid < b.start + o.offset + o.width && z > o.sill && z < o.sill + o.height))
+      if (!solid || xx[i + 1] - xx[i] < EPS || zz[j + 1] - zz[j] < EPS) continue
+      result.push({ id: `${key}:${i}:${j}`, roomId: solid.room.id, x1: solid.axis === 'x' ? xx[i] : solid.coordinate, y1: solid.axis === 'x' ? solid.coordinate : xx[i], x2: solid.axis === 'x' ? xx[i + 1] : solid.coordinate, y2: solid.axis === 'x' ? solid.coordinate : xx[i + 1], bottom: zz[j], height: zz[j + 1] - zz[j], level: solid.room.level, thickness: .12, color: solid.room.color })
+      }
+    }
+  }
+  return result
+}
+
+export function validateProject(p: Project): Issue[] {
+  const issues: Issue[] = []
+  const add = (severity: Issue['severity'], message: string, roomId?: string) => issues.push({ id: `issue-${issues.length}`, severity, message, roomId })
+  if (![p.plot.width, p.plot.depth].every(n => Number.isFinite(n) && n > 0 && n <= 1000)) add('error', 'Dimensiones del terreno inválidas.')
+  const seen = new Set<string>()
+  for (const item of [...p.rooms, ...p.furniture]) { if (seen.has(item.id)) add('error', 'Hay identificadores de elementos duplicados.', item.id); seen.add(item.id) }
+  const graph = new Map<string, Set<string>>(p.rooms.map(r => [r.id, new Set()]))
+  const accessible = new Set<string>()
+  const levelIds = new Set(p.levels.map(l => l.id))
+  const exteriorMaps = new Map<number, { xs: number[]; ys: number[]; columns: number; reached: Uint8Array }>()
+  const connectsOutside = (room: Room, door: Opening): boolean => {
+    if (![p.plot.width, p.plot.depth].every(n => Number.isFinite(n) && n > 0)) return false
+    let map = exteriorMaps.get(room.level)
+    if (!map) {
+      const rooms = p.rooms.filter(r => r.level === room.level && [r.x, r.y, r.width, r.depth].every(Number.isFinite) && r.width > 0 && r.depth > 0)
+      const clampX = (x: number) => Math.min(p.plot.width, Math.max(0, x)), clampY = (y: number) => Math.min(p.plot.depth, Math.max(0, y))
+      const xs = [...new Set([0, p.plot.width, ...rooms.flatMap(r => [clampX(r.x), clampX(r.x + r.width)])])].sort((a, b) => a - b)
+      const ys = [...new Set([0, p.plot.depth, ...rooms.flatMap(r => [clampY(r.y), clampY(r.y + r.depth)])])].sort((a, b) => a - b)
+      const columns = xs.length - 1, rows = ys.length - 1, occupied = new Uint8Array(columns * rows), reached = new Uint8Array(columns * rows)
+      for (const r of rooms) {
+        const x1 = xs.indexOf(clampX(r.x)), x2 = xs.indexOf(clampX(r.x + r.width)), y1 = ys.indexOf(clampY(r.y)), y2 = ys.indexOf(clampY(r.y + r.depth))
+        for (let y = y1; y < y2; y++) occupied.fill(1, y * columns + x1, y * columns + x2)
+      }
+      const queue: number[] = []
+      const visit = (index: number) => { if (!occupied[index] && !reached[index]) { reached[index] = 1; queue.push(index) } }
+      for (let x = 0; x < columns; x++) { visit(x); visit((rows - 1) * columns + x) }
+      for (let y = 0; y < rows; y++) { visit(y * columns); visit(y * columns + columns - 1) }
+      for (let i = 0; i < queue.length; i++) {
+        const cell = queue[i], x = cell % columns, y = Math.floor(cell / columns)
+        if (x > 0) visit(cell - 1)
+        if (x + 1 < columns) visit(cell + 1)
+        if (y > 0) visit(cell - columns)
+        if (y + 1 < rows) visit(cell + columns)
+      }
+      map = { xs, ys, columns, reached }; exteriorMaps.set(room.level, map)
+    }
+    const dx = door.wall === 'west' ? -1 : door.wall === 'east' ? 1 : 0, dy = door.wall === 'north' ? -1 : door.wall === 'south' ? 1 : 0
+    const x = room.x + (dx ? dx > 0 ? room.width : 0 : door.offset + door.width / 2) + dx * EPS
+    const y = room.y + (dy ? dy > 0 ? room.depth : 0 : door.offset + door.width / 2) + dy * EPS
+    if (x < 0 || y < 0 || x > p.plot.width || y > p.plot.depth) return true
+    const col = map.xs.findIndex((v, i) => i < map!.xs.length - 1 && x >= v && x < map!.xs[i + 1])
+    const row = map.ys.findIndex((v, i) => i < map!.ys.length - 1 && y >= v && y < map!.ys[i + 1])
+    return col >= 0 && row >= 0 && Boolean(map.reached[row * map.columns + col])
+  }
+  for (const r of p.rooms) {
+    if (![r.x, r.y, r.width, r.depth, r.height].every(Number.isFinite) || r.width <= 0 || r.depth <= 0 || r.height <= 0) { add('error', `${r.name}: dimensiones inválidas.`, r.id); continue }
+    if (!levelIds.has(r.level)) add('error', `${r.name}: el nivel no existe.`, r.id)
+    if (r.x < -EPS || r.y < -EPS || r.x + r.width > p.plot.width + EPS || r.y + r.depth > p.plot.depth + EPS) add('error', `${r.name}: está fuera del terreno.`, r.id)
+    if (!r.doors.length) add('warning', `${r.name}: no tiene puertas.`, r.id)
+    if (!r.windows.length && !/acceso|pasillo|circulaci/i.test(r.name)) add('warning', `${r.name}: no tiene ventanas; revisar ventilación.`, r.id)
+    const all = [...r.doors, ...r.windows]
+    for (const o of all) {
+      const wallLength = o.wall === 'north' || o.wall === 'south' ? r.width : r.depth
+      if (![o.offset, o.width, o.height, o.sill].every(Number.isFinite) || o.offset < 0 || o.width <= 0 || o.height <= 0 || o.sill < 0 || o.offset + o.width > wallLength + EPS || o.sill + o.height > r.height + EPS || (r.doors.includes(o) && !near(o.sill, 0))) add('error', `${r.name}: apertura fuera del muro o con dimensiones inválidas.`, r.id)
+    }
+    for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) if (all[i].wall === all[j].wall && Math.min(all[i].offset + all[i].width, all[j].offset + all[j].width) - Math.max(all[i].offset, all[j].offset) > EPS && Math.min(all[i].sill + all[i].height, all[j].sill + all[j].height) - Math.max(all[i].sill, all[j].sill) > EPS) add('error', `${r.name}: aperturas superpuestas.`, r.id)
+    for (const door of r.doors) {
+      const b = boundaries(r).find(b => b.wall === door.wall)!
+      const a = b.start + door.offset, end = a + door.width
+      const neighbors = p.rooms.filter(other => other.id !== r.id && other.level === r.level).flatMap(other => boundaries(other)).filter(ob => ob.axis === b.axis && near(ob.coordinate, b.coordinate) && ob.wall !== b.wall && Math.min(ob.end, end) - Math.max(ob.start, a) > EPS)
+      if (!neighbors.length) { if (connectsOutside(r, door)) accessible.add(r.id); continue }
+      let matched = false
+      for (const nb of neighbors) for (const otherDoor of nb.room.doors.filter(d => d.wall === nb.wall)) {
+        const overlap = Math.min(end, nb.start + otherDoor.offset + otherDoor.width) - Math.max(a, nb.start + otherDoor.offset)
+        if (overlap >= Math.min(door.width, otherDoor.width) - EPS && overlap > EPS) { graph.get(r.id)?.add(nb.room.id); matched = true }
+      }
+      if (!matched) add('error', `${r.name}: una puerta da contra el muro de otro espacio; alinea ambas aperturas.`, r.id)
+    }
+  }
+  for (let i = 0; i < p.rooms.length; i++) for (let j = i + 1; j < p.rooms.length; j++) {
+    const a = p.rooms[i], b = p.rooms[j]
+    if (a.level === b.level && Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x) > EPS && Math.min(a.y + a.depth, b.y + b.depth) - Math.max(a.y, b.y) > EPS) add('error', `${a.name} y ${b.name} se superponen.`, a.id)
+  }
+  const queue = [...accessible]
+  for (let i = 0; i < queue.length; i++) for (const next of graph.get(queue[i]) ?? []) if (!accessible.has(next)) { accessible.add(next); queue.push(next) }
+  for (const r of p.rooms) if (!accessible.has(r.id)) add('warning', `${r.name}: sin conexión por puertas a un espacio exterior.`, r.id)
+  for (const f of p.furniture) {
+    const theta = f.rotation * Math.PI / 180, w = Math.abs(f.width * Math.cos(theta)) + Math.abs(f.depth * Math.sin(theta)), d = Math.abs(f.width * Math.sin(theta)) + Math.abs(f.depth * Math.cos(theta)), cx = f.x + f.width / 2, cy = f.y + f.depth / 2
+    if (![f.x, f.y, f.width, f.depth, f.height, f.rotation].every(Number.isFinite) || f.width <= 0 || f.depth <= 0 || f.height <= 0 || !levelIds.has(f.level)) add('error', `${f.name}: geometría o nivel inválido.`)
+    else if (cx - w / 2 < -EPS || cy - d / 2 < -EPS || cx + w / 2 > p.plot.width + EPS || cy + d / 2 > p.plot.depth + EPS) add('error', `${f.name}: mobiliario fuera del terreno.`)
+    else if (!p.rooms.some(r => r.level === f.level && cx - w / 2 >= r.x - EPS && cy - d / 2 >= r.y - EPS && cx + w / 2 <= r.x + r.width + EPS && cy + d / 2 <= r.y + r.depth + EPS)) add('warning', `${f.name}: cruza muros o está fuera de una habitación.`)
+  }
+  const corners = (f: Furniture) => {
+    const theta = f.rotation * Math.PI / 180, c = Math.cos(theta), s = Math.sin(theta), cx = f.x + f.width / 2, cy = f.y + f.depth / 2
+    return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([sx, sy]) => ({ x: cx + sx * f.width / 2 * c - sy * f.depth / 2 * s, y: cy + sx * f.width / 2 * s + sy * f.depth / 2 * c }))
+  }
+  for (let i = 0; i < p.furniture.length; i++) for (let j = i + 1; j < p.furniture.length; j++) {
+    const a = p.furniture[i], b = p.furniture[j]
+    if (a.level !== b.level) continue
+    const aa = corners(a), bb = corners(b)
+    const axes = [...[aa, bb].flatMap(points => [0, 1].map(k => ({ x: points[k + 1].y - points[k].y, y: points[k].x - points[k + 1].x })))]
+    const separated = axes.some(axis => {
+      const length = Math.hypot(axis.x, axis.y)
+      if (length < EPS) return true
+      const project = (point: { x: number; y: number }) => (point.x * axis.x + point.y * axis.y) / length
+      const ap = aa.map(project), bp = bb.map(project)
+      return Math.min(Math.max(...ap), Math.max(...bp)) - Math.max(Math.min(...ap), Math.min(...bp)) <= EPS
+    })
+    if (!separated) add('warning', `${a.name} y ${b.name}: colisión entre mobiliario.`)
+  }
+  add('info', 'Comprobación geométrica preliminar. La conectividad comprueba puertas y salida a espacio libre del terreno; anchos de circulación, recorridos entre niveles y normativa requieren revisión profesional.')
+  return issues
+}
+
+/** Import boundary: reconstruct known fields only; reject malformed, unbounded and non-finite input. */
+export function parseProject(value: unknown): Project {
+  const object = (v: unknown): Record<string, unknown> => { if (!v || typeof v !== 'object' || Array.isArray(v)) throw new Error('Proyecto JSON inválido.'); return v as Record<string, unknown> }
+  const str = (v: unknown, limit = 500): string => { if (typeof v !== 'string' || v.length > limit) throw new Error('Texto del proyecto inválido o demasiado largo.'); return v }
+  const num = (v: unknown): number => { if (typeof v !== 'number' || !Number.isFinite(v) || Math.abs(v) > 1e6) throw new Error('Medida inválida en el proyecto.'); return v }
+  const list = (v: unknown, max: number): unknown[] => { if (!Array.isArray(v) || v.length > max) throw new Error('Lista del proyecto inválida o demasiado grande.'); return v }
+  const color = (v: unknown) => { const c = str(v, 32); if (!/^#[\da-f]{6}$/i.test(c)) throw new Error('Color inválido.'); return c }
+  const openingFrom = (v: unknown): Opening => { const o = object(v); if (!['north', 'south', 'east', 'west'].includes(String(o.wall))) throw new Error('Muro de apertura inválido.'); return { id: str(o.id), wall: o.wall as Wall, offset: num(o.offset), width: num(o.width), height: num(o.height), sill: num(o.sill) } }
+  const raw = object(value), plot = object(raw.plot)
+  const rooms = list(raw.rooms, 250).map(v => { const r = object(v); return { id: str(r.id), name: str(r.name), x: num(r.x), y: num(r.y), width: num(r.width), depth: num(r.depth), height: num(r.height), level: num(r.level), color: color(r.color), doors: list(r.doors, 40).map(openingFrom), windows: list(r.windows, 40).map(openingFrom) } })
+  const furniture = list(raw.furniture, 1000).map(v => { const f = object(v); return { id: str(f.id), name: str(f.name), x: num(f.x), y: num(f.y), width: num(f.width), depth: num(f.depth), height: num(f.height), rotation: num(f.rotation), level: num(f.level), color: color(f.color) } })
+  const levels = list(raw.levels, 20).map(v => { const l = object(v); return { id: num(l.id), name: str(l.name), elevation: num(l.elevation) } })
+  if (!levels.length || new Set(levels.map(l => l.id)).size !== levels.length) throw new Error('Niveles inválidos o duplicados.')
+  const p: Project = { id: str(raw.id), name: str(raw.name), category: str(raw.category), createdAt: str(raw.createdAt), updatedAt: str(raw.updatedAt), plot: { width: num(plot.width), depth: num(plot.depth) }, rooms, furniture, levels, notes: list(raw.notes, 100).map(v => str(v, 10000)), description: str(raw.description, 10000) }
+  if (p.plot.width < 1 || p.plot.depth < 1 || p.plot.width > 1000 || p.plot.depth > 1000) throw new Error('Terreno fuera del intervalo de 1–1000 metros.')
+  const ids = [...rooms, ...furniture, ...rooms.flatMap(r => [...r.doors, ...r.windows])].map(x => x.id)
+  if (new Set(ids).size !== ids.length || ids.some(id => !id.trim())) throw new Error('Identificadores de elementos vacíos o duplicados.')
+  return p
+}
