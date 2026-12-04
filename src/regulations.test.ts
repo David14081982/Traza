@@ -14,6 +14,28 @@ function confirmed(p: Project, patch: Partial<RegulatoryEvidence> = {}): Project
 const find = (p: Project, id: string) => assessRegulations(p).find(r => r.id === id)!
 
 describe('Hermosillo evidence-based, partial regulatory checks', () => {
+  it('invalidates evidence for polygon, free-wall and stair edits', () => {
+    const p = confirmed(fixture()), signature = regulatoryGeometrySignature(p)
+    p.rooms[0].vertices = [{x:1,y:1},{x:5,y:1},{x:4,y:6},{x:1,y:6}]
+    expect(regulatoryGeometrySignature(p)).not.toBe(signature)
+    expect(find(p, 'lighting-room1').status).toBe('unknown')
+    delete p.rooms[0].vertices
+    p.freeWalls = [{id:'free',name:'Libre',start:{x:8,y:8},end:{x:10,y:9},height:2.8,thickness:.12,level:0,color:'#eeeeee',doors:[],windows:[]}]
+    expect(regulatoryGeometrySignature(p)).not.toBe(signature)
+    p.freeWalls = []
+    p.stairs = [{id:'s',name:'Escalera',x:8,y:8,width:1.2,depth:4,rotation:0,fromLevel:0,toLevel:1,steps:18}]
+    expect(regulatoryGeometrySignature(p)).not.toBe(signature)
+  })
+  it('provides a source-backed correction only for a deficient evaluated criterion', () => {
+    const p = confirmed(fixture())
+    p.regulatoryEvidence!.rooms!.room1.freeVentilationAreaM2 = .8
+    const result = find(p, 'ventilation-room1')
+    expect(result.correction).toContain('1.2 m²')
+    expect(result.correction).toContain('vidrio fijo')
+    expect(result.sources).toContainEqual(REGULATION_SOURCES.lighting)
+    expect(find(p, 'lighting-room1').correction).toBeUndefined()
+    expect(find(fixture(), 'ventilation-room1').correction).toBeUndefined()
+  })
   it('does not interpret category, room names or north walls as regulatory evidence', () => {
     const results = assessRegulations(fixture())
     expect(results.find(r => r.id === 'geometry')?.status).toBe('pass')

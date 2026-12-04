@@ -1,4 +1,5 @@
 import { validateProject, type Project } from './engine'
+import { roomArea } from './architecture'
 import { parseRegulatoryEvidence } from './regulatoryEvidence'
 
 export type RegulationStatus = 'pass' | 'fail' | 'unknown'
@@ -23,6 +24,7 @@ export interface RegulationResult {
   roomId?: string
   featureId?: string
   measured?: number
+  correction?: string
   required?: number
   unit?: 'm' | 'm²'
 }
@@ -47,7 +49,7 @@ const positive = (n: unknown): n is number => valid(n) && n > 0
 
 /** Deterministic change detector, not a security signature or professional attestation. */
 export function regulatoryGeometrySignature(project: Project): string {
-  const data = JSON.stringify({ plot: project.plot, levels: project.levels, rooms: project.rooms.map(({ id, x, y, width, depth, height, level, doors, windows }) => ({ id, x, y, width, depth, height, level, doors, windows })), furniture: project.furniture, siteFeatures: project.siteFeatures ?? [] })
+  const data = JSON.stringify({ plot: project.plot, levels: project.levels, rooms: project.rooms.map(({ id, x, y, width, depth, height, level, doors, windows, vertices }) => ({ id, x, y, width, depth, height, level, doors, windows, vertices })), furniture: project.furniture, siteFeatures: project.siteFeatures ?? [], freeWalls: project.freeWalls ?? [], stairs: project.stairs ?? [] })
   let a = 2166136261, b = 5381
   for (let i = 0; i < data.length; i++) { a = Math.imul(a ^ data.charCodeAt(i), 16777619); b = Math.imul(b, 33) ^ data.charCodeAt(i) }
   return `v1-${(a >>> 0).toString(16).padStart(8, '0')}${(b >>> 0).toString(16).padStart(8, '0')}`
@@ -71,7 +73,7 @@ export function assessRegulations(project: Project): RegulationResult[] {
     const r = evidence?.rooms?.[room.id]
     const missingLight = [...(!r?.use ? ['Uso del espacio'] : r.use !== 'habitable' ? ['Revisión del régimen de iluminación aplicable a este uso; no se aplica automáticamente el de piezas habitables'] : []), ...(!positive(r?.netFloorAreaM2) ? ['Área interior neta medida'] : []), ...(!r?.orientation ? ['Orientación geográfica de los vanos'] : []), ...(r?.daylightConditionsConfirmed !== true ? ['Vanos en una sola orientación; acceso exterior/patio reglamentario, remetimiento y colindancias revisados, sin bloques de vidrio'] : []), ...(!valid(r?.qualifyingWindowAreaM2) ? ['Área de ventana admisible para iluminación'] : [])]
     const grossWindow = room.windows.reduce((total, w) => total + w.width * w.height, 0)
-    if (positive(r?.netFloorAreaM2) && r.netFloorAreaM2 > room.width * room.depth + 1e-8) missingLight.push('El área neta declarada supera el área entre ejes del modelo')
+    if (positive(r?.netFloorAreaM2) && r.netFloorAreaM2 > roomArea(room) + 1e-8) missingLight.push('El área neta declarada supera el área entre ejes del modelo')
     if (valid(r?.qualifyingWindowAreaM2) && r.qualifyingWindowAreaM2 > grossWindow + 1e-8) missingLight.push('El área declarada de ventanas supera los vanos dibujados')
     const light = unknown(`lighting-${room.id}`, 'lighting', `Iluminación · ${room.name}`, 'Se verifica únicamente el área de vanos de piezas habitables con una sola orientación confirmada. Las orientaciones de la pantalla no definen el norte geográfico.', missingLight, [REGULATION_SOURCES.lighting], { roomId: room.id })
     const required = positive(r?.netFloorAreaM2) && r?.orientation ? r.netFloorAreaM2 * ({ north: .20, south: .17, 'east-west-intermediate': .10 }[r.orientation]) : undefined
@@ -100,5 +102,12 @@ export function assessRegulations(project: Project): RegulationResult[] {
   results.push(unknown('parking-count', 'parking', 'Dotación y accesibilidad del estacionamiento', 'La cantidad depende del uso, giro y clasificación; la tabla VIII excluye el polígono histórico. No se estima a partir de la categoría comercial de TRAZA.', ['Clasificación normativa, unidades/superficie/aforo según uso', 'Ubicación respecto de la zona histórica', 'Cajones accesibles, proporción de chicos, accesos y maniobras'], [REGULATION_SOURCES.parkingCount]))
   results.push(unknown('open-space', 'open-space', 'Áreas libres, patios y restricciones', 'Dibujar un patio o jardín no acredita sus dimensiones reglamentarias ni el porcentaje libre del predio. La tabla IX del boletín consultado presenta renglones desalineados; se conserva pendiente su interpretación profesional.', ['Clave de zona y condiciones urbanísticas del predio', 'Área libre real y alturas/uso de las piezas que sirven los patios', 'Cotejo profesional del artículo 15 y tabla IX'], [REGULATION_SOURCES.patios, REGULATION_SOURCES.planningUse]))
   results.push({ id: 'professional', category: 'professional', topic: 'professional', status: 'unknown', title: 'Revisión profesional y autorización', detail: 'El modelo no certifica viabilidad constructiva, cumplimiento integral, seguridad estructural ni autorización para construir. Las comprobaciones parciales no sustituyen los proyectos y responsivas aplicables.', missingData: ['Uso de suelo y restricciones', 'Aforo, evacuación y accesibilidad', 'Cálculo estructural, suelo e instalaciones', 'Proyecto y revisión por profesionales competentes'], sources: [REGULATION_SOURCES.planning] })
-  return results
+  return results.map(result => {
+    if (result.status !== 'fail') return result
+    const correction = result.topic === 'lighting' ? `Revisar vanos admisibles hasta alcanzar al menos ${result.required} m² para la orientación y superficie confirmadas; conservar las condiciones del artículo 16.`
+      : result.topic === 'ventilation' ? `Comprobar área realmente practicable de al menos ${result.required} m². Aumentar vidrio fijo no corrige por sí solo la ventilación.`
+      : result.topic === 'circulation' ? `Revisar el paso libre hasta al menos ${result.required} m y comprobar por separado evacuación, aforo y accesibilidad.`
+      : result.topic === 'parking' && result.featureId ? `Revisar el cajón ordinario a 2.50 m de ancho y ${evidence?.parking?.[result.featureId]?.type === 'large' ? '5.50' : '4.50'} m de largo libres; verificar maniobras y accesibilidad por separado.` : undefined
+    return correction ? { ...result, correction } : result
+  })
 }

@@ -23,7 +23,7 @@ test('irregular lot keeps its polygon in alternative, saved project and 2D',asyn
  await page.getByRole('checkbox',{name:'Definir un terreno irregular'}).check();await page.getByLabel('X vértice 3',{exact:true}).fill('11');
  await page.getByRole('button',{name:'Continuar',exact:true}).click();await page.getByLabel('Describe tu proyecto',{exact:true}).fill('Casa con tres recámaras y dos baños');await page.getByRole('button',{name:'Comparar alternativas de distribución'}).click();await page.getByRole('button',{name:'Editar esta alternativa'}).first().click();
  await expect(page.getByTestId('plot-boundary')).toHaveAttribute('points',/11,18/);await expect(page.getByTestId('room')).toHaveCount(8);
- await page.getByRole('button',{name:'Exportar',exact:true}).click();const project=JSON.parse((await download(page,'Descargar proyecto JSON')).toString());expect(project.plot.vertices[2]).toEqual({x:11,y:18});const svg=(await download(page,'Descargar plano SVG')).toString();expect(svg).toContain('11,18');
+ await page.getByRole('button',{name:'Exportar',exact:true}).click();const project=JSON.parse((await download(page,'Descargar proyecto JSON')).toString());expect(project.plot.vertices[2]).toEqual({x:11,y:18});const svg=(await download(page,'Descargar plano SVG')).toString();const contour=await page.evaluate(source=>{const document=new DOMParser().parseFromString(source,'image/svg+xml');return document.querySelector('path[data-layer="TERRENO"]')?.getAttribute('d')?.match(/-?\d+(?:\.\d+)?/g)?.map(Number);},svg);expect(contour).toEqual([0,0,14,0,11,18,0,18]);
 });
 
 test('multimodal API fixture is converted into reviewed editable geometry without pretending a live provider',async({page},info)=>{

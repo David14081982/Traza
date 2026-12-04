@@ -1,14 +1,17 @@
-import { parseRegulatoryEvidence, type RegulatoryEvidence } from './regulatoryEvidence'
+﻿import { parseRegulatoryEvidence, type RegulatoryEvidence } from './regulatoryEvidence'
+import { architectureWallSegments, validateArchitecture, roomFromPolygon, simplePolygon } from './architecture'
 
 export type Wall = 'north' | 'south' | 'east' | 'west'
-export interface Opening { id: string; wall: Wall; offset: number; width: number; height: number; sill: number }
+export interface Opening { id: string; wall: Wall; offset: number; width: number; height: number; sill: number; edge?: number }
 export interface Point { x: number; y: number }
-export interface Room { id: string; name: string; x: number; y: number; width: number; depth: number; height: number; level: number; color: string; doors: Opening[]; windows: Opening[]; material?: 'plaster' | 'brick' | 'concrete' | 'wood' }
+export interface Room { id: string; name: string; x: number; y: number; width: number; depth: number; height: number; level: number; color: string; doors: Opening[]; windows: Opening[]; material?: 'plaster' | 'brick' | 'concrete' | 'wood'; vertices?: Point[] }
+export interface FreeWall { id: string; name: string; start: Point; end: Point; height: number; thickness: number; level: number; color: string; doors: Opening[]; windows: Opening[]; material?: Room['material'] }
+export interface Stair { id: string; name: string; x: number; y: number; width: number; depth: number; rotation: number; fromLevel: number; toLevel: number; steps: number }
 export interface Furniture { id: string; name: string; x: number; y: number; width: number; depth: number; height: number; rotation: number; level: number; color: string; kind?: 'block' | 'sofa' | 'bed' | 'table' | 'tree' | 'car' }
 export interface SiteFeature { id: string; kind: 'courtyard' | 'parking' | 'landscape' | 'stair'; name: string; x: number; y: number; width: number; depth: number; level: number }
 export interface Level { id: number; name: string; elevation: number }
 export interface ReferenceImage { dataUrl: string; widthPx: number; heightPx: number; metersPerPixel: number; originX: number; originY: number }
-export interface Project { id: string; name: string; category: string; createdAt: string; updatedAt: string; plot: { width: number; depth: number; vertices?: Point[] }; rooms: Room[]; furniture: Furniture[]; levels: Level[]; notes: string[]; description: string; referenceImage?: ReferenceImage; siteFeatures?: SiteFeature[]; regulatoryEvidence?: RegulatoryEvidence }
+export interface Project { id: string; name: string; category: string; createdAt: string; updatedAt: string; plot: { width: number; depth: number; vertices?: Point[] }; rooms: Room[]; furniture: Furniture[]; levels: Level[]; notes: string[]; description: string; referenceImage?: ReferenceImage; siteFeatures?: SiteFeature[]; regulatoryEvidence?: RegulatoryEvidence; freeWalls?: FreeWall[]; stairs?: Stair[] }
 export interface Issue { id: string; severity: 'error' | 'warning' | 'info'; message: string; roomId?: string }
 export interface WallSegment { id: string; roomId: string; x1: number; y1: number; x2: number; y2: number; bottom: number; height: number; level: number; thickness: number; color: string }
 export interface ProjectInput { name: string; category: string; width: number; depth: number; description: string }
@@ -58,8 +61,12 @@ export const uid = () => globalThis.crypto?.randomUUID?.() ?? `traza-${Date.now(
 export const defaultRoom = (x = 0, y = 0, level = 0): Room => ({ id: uid(), name: 'Habitación', x, y, width: 3, depth: 3, height: 2.8, level, color: '#b4c8bd', doors: [{ id: uid(), wall: 'south', offset: 1, width: .9, height: 2.1, sill: 0 }], windows: [{ id: uid(), wall: 'north', offset: 1, width: 1, height: 1.1, sill: 1 }] })
 /** Rotate a rectangular room clockwise about its center, preserving opening locations. */
 export function rotateRoom(room: Room): Room {
+  if (room.vertices) {
+    const cx = room.x + room.width / 2, cy = room.y + room.depth / 2
+    return roomFromPolygon(room, room.vertices.map(p => ({ x: cx - (p.y - cy), y: cy + (p.x - cx) })))
+  }
   const walls: Record<Wall, Wall> = { north: 'east', east: 'south', south: 'west', west: 'north' }
-  const turn = (o: Opening): Opening => ({ ...o, wall: walls[o.wall], offset: o.wall === 'east' || o.wall === 'west' ? room.depth - o.offset - o.width : o.offset })
+  const turn = (o: Opening): Opening => ({ ...o, wall: walls[o.wall], offset: o.edge === undefined && (o.wall === 'east' || o.wall === 'west') ? room.depth - o.offset - o.width : o.offset, ...(o.edge === undefined ? {} : { edge: (o.edge + 1) % 4 }) })
   return { ...room, x: room.x + (room.width - room.depth) / 2, y: room.y + (room.depth - room.width) / 2, width: room.depth, depth: room.width, doors: room.doors.map(turn), windows: room.windows.map(turn) }
 }
 const opening = (wall: Wall, offset: number, width = .9, window = false): Opening => ({ id: uid(), wall, offset, width, height: window ? 1 : 2.1, sill: window ? 1.1 : 0 })
@@ -231,6 +238,7 @@ function validOpening(room: Room, o: Opening, door: boolean): boolean {
 }
 /** Shared wall geometry for SVG and WebGL. Window/door voids have no solid boxes. Heights are relative to the named level. */
 export function getWallSegments(p: Project): WallSegment[] {
+  if (p.rooms.some(r => r.vertices || [...r.doors, ...r.windows].some(o => o.edge !== undefined)) || p.freeWalls?.length) return architectureWallSegments(p)
   const groups = new Map<string, Boundary[]>()
   for (const r of p.rooms) {
     if (![r.x, r.y, r.width, r.depth, r.height].every(Number.isFinite) || r.width <= 0 || r.depth <= 0 || r.height <= 0) continue
@@ -267,6 +275,7 @@ export function getWallSegments(p: Project): WallSegment[] {
 }
 
 export function validateProject(p: Project): Issue[] {
+  if (p.rooms.some(r => r.vertices || [...r.doors, ...r.windows].some(o => o.edge !== undefined)) || p.freeWalls?.length || p.stairs?.length) return validateArchitecture(p)
   const issues: Issue[] = []
   const add = (severity: Issue['severity'], message: string, roomId?: string) => issues.push({ id: `issue-${issues.length}`, severity, message, roomId })
   if (![p.plot.width, p.plot.depth].every(n => Number.isFinite(n) && n > 0 && n <= 1000)) add('error', 'Dimensiones del terreno inválidas.')
@@ -412,13 +421,16 @@ export function parseProject(value: unknown): Project {
   const list = (v: unknown, max: number): unknown[] => { if (!Array.isArray(v) || v.length > max) throw new Error('Lista del proyecto inválida o demasiado grande.'); return v }
   const color = (v: unknown) => { const c = str(v, 32); if (!/^#[\da-f]{6}$/i.test(c)) throw new Error('Color inválido.'); return c }
   const enumeration = <T extends string>(v: unknown, allowed: readonly T[]): T => { if (typeof v !== 'string' || !allowed.includes(v as T)) throw new Error('Tipo o material del elemento inválido.'); return v as T }
-  const openingFrom = (v: unknown): Opening => { const o = object(v); if (!['north', 'south', 'east', 'west'].includes(String(o.wall))) throw new Error('Muro de apertura inválido.'); return { id: str(o.id), wall: o.wall as Wall, offset: num(o.offset), width: num(o.width), height: num(o.height), sill: num(o.sill) } }
+  const openingFrom = (v: unknown): Opening => { const o = object(v); if (!['north', 'south', 'east', 'west'].includes(String(o.wall))) throw new Error('Muro de apertura inválido.'); const edge = o.edge === undefined ? undefined : num(o.edge); if (edge !== undefined && (!Number.isInteger(edge) || edge < 0 || edge > 63)) throw new Error('Arista de apertura inválida.'); return { id: str(o.id), wall: o.wall as Wall, offset: num(o.offset), width: num(o.width), height: num(o.height), sill: num(o.sill), ...(edge === undefined ? {} : { edge }) } }
   const raw = object(value), plot = object(raw.plot)
-  const rooms: Room[] = list(raw.rooms, 250).map(v => { const r = object(v); return { id: str(r.id), name: str(r.name), x: num(r.x), y: num(r.y), width: num(r.width), depth: num(r.depth), height: num(r.height), level: num(r.level), color: color(r.color), doors: list(r.doors, 40).map(openingFrom), windows: list(r.windows, 40).map(openingFrom), ...(r.material !== undefined ? { material: enumeration(r.material, ['plaster', 'brick', 'concrete', 'wood'] as const) } : {}) } })
+  const pointFrom = (v: unknown): Point => { const p = object(v); return { x: num(p.x), y: num(p.y) } }
+  const rooms: Room[] = list(raw.rooms, 250).map(v => { const r = object(v); const room: Room = { id: str(r.id), name: str(r.name), x: num(r.x), y: num(r.y), width: num(r.width), depth: num(r.depth), height: num(r.height), level: num(r.level), color: color(r.color), doors: list(r.doors, 40).map(openingFrom), windows: list(r.windows, 40).map(openingFrom), ...(r.material !== undefined ? { material: enumeration(r.material, ['plaster', 'brick', 'concrete', 'wood'] as const) } : {}) }; if (r.vertices === undefined) return room; const vertices = list(r.vertices, 64).map(pointFrom); if (!simplePolygon(vertices)) throw new Error('Polígono de habitación inválido.'); return roomFromPolygon(room, vertices) })
   const furniture: Furniture[] = list(raw.furniture, 1000).map(v => { const f = object(v); return { id: str(f.id), name: str(f.name), x: num(f.x), y: num(f.y), width: num(f.width), depth: num(f.depth), height: num(f.height), rotation: num(f.rotation), level: num(f.level), color: color(f.color), ...(f.kind !== undefined ? { kind: enumeration(f.kind, ['block', 'sofa', 'bed', 'table', 'tree', 'car'] as const) } : {}) } })
   const levels = list(raw.levels, 20).map(v => { const l = object(v); return { id: num(l.id), name: str(l.name), elevation: num(l.elevation) } })
   if (!levels.length || new Set(levels.map(l => l.id)).size !== levels.length) throw new Error('Niveles inválidos o duplicados.')
   const p: Project = { id: str(raw.id), name: str(raw.name), category: str(raw.category), createdAt: str(raw.createdAt), updatedAt: str(raw.updatedAt), plot: { width: num(plot.width), depth: num(plot.depth) }, rooms, furniture, levels, notes: list(raw.notes, 100).map(v => str(v, 10000)), description: str(raw.description, 10000) }
+  if (raw.freeWalls !== undefined) p.freeWalls = list(raw.freeWalls, 250).map(v => { const w = object(v); return { id: str(w.id), name: str(w.name), start: pointFrom(w.start), end: pointFrom(w.end), height: num(w.height), thickness: num(w.thickness), level: num(w.level), color: color(w.color), doors: list(w.doors, 40).map(openingFrom), windows: list(w.windows, 40).map(openingFrom), ...(w.material !== undefined ? { material: enumeration(w.material, ['plaster', 'brick', 'concrete', 'wood'] as const) } : {}) } })
+  if (raw.stairs !== undefined) p.stairs = list(raw.stairs, 100).map(v => { const s = object(v), steps = num(s.steps); if (!Number.isInteger(steps) || steps < 2 || steps > 100) throw new Error('La escalera requiere de 2 a 100 contrahuellas enteras.'); return { id: str(s.id), name: str(s.name), x: num(s.x), y: num(s.y), width: num(s.width), depth: num(s.depth), rotation: num(s.rotation), fromLevel: num(s.fromLevel), toLevel: num(s.toLevel), steps } })
   if (raw.regulatoryEvidence !== undefined) { const evidence = parseRegulatoryEvidence(raw.regulatoryEvidence); if (evidence) p.regulatoryEvidence = evidence }
   if (plot.vertices !== undefined) {
     const vertices = list(plot.vertices, 64).map(value => { const point = object(value); return { x: num(point.x), y: num(point.y) } })
@@ -437,7 +449,7 @@ export function parseProject(value: unknown): Project {
     p.referenceImage = ref
   }
   if (p.plot.width < 1 || p.plot.depth < 1 || p.plot.width > 1000 || p.plot.depth > 1000) throw new Error('Terreno fuera del intervalo de 1–1000 metros.')
-  const ids = [...rooms, ...furniture, ...rooms.flatMap(r => [...r.doors, ...r.windows]), ...(p.siteFeatures ?? [])].map(x => x.id)
+  const ids = [...rooms, ...furniture, ...rooms.flatMap(r => [...r.doors, ...r.windows]), ...(p.siteFeatures ?? []), ...(p.freeWalls ?? []), ...(p.freeWalls ?? []).flatMap(w => [...w.doors, ...w.windows]), ...(p.stairs ?? [])].map(x => x.id)
   if (new Set(ids).size !== ids.length || ids.some(id => !id.trim())) throw new Error('Identificadores de elementos vacíos o duplicados.')
   return p
 }

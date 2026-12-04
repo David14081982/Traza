@@ -14,6 +14,7 @@ function Result({ result }: { result: RegulationResult }) {
     <strong style={{ fontSize: 13 }}>{result.title}</strong>
     <span style={{ color: colors[result.status], fontSize: 12, fontWeight: 800 }}>{result.category === 'geometry' && result.status === 'pass' ? 'Sin errores geométricos detectados' : labels[result.status]}</span>
     <p style={{ fontSize: 12 }}>{result.detail}</p>
+    {result.correction && <p style={{ fontSize: 12 }}><strong>Corrección a revisar: </strong>{result.correction}</p>}
     {result.missingData.length > 0 && <details><summary style={{ cursor: 'pointer', minHeight: 36, paddingTop: 8, fontSize: 12 }}>Datos pendientes ({result.missingData.length})</summary><ul style={{ margin: '4px 0', paddingLeft: 18, fontSize: 12, color: 'var(--muted)' }}>{result.missingData.map(item => <li key={item} style={{ marginBottom: 6 }}>{item}</li>)}</ul></details>}
     {result.sources.map(source => <a key={`${source.url}-${source.article}`} href={`${source.url}#page=${source.pdfPage}`} target="_blank" rel="noopener noreferrer" style={{ fontSize: 11, overflowWrap: 'anywhere', lineHeight: 1.6 }} title={`${source.title}. Consulta: ${source.checkedAt}`}>{source.article} · PDF p. {source.pdfPage}</a>)}
   </article>

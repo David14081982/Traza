@@ -171,6 +171,11 @@ export type CommercialAccount = {
 export type CommercialAdmin = { testMode: true; costs?:EstimatedAiCosts; prices: CommercialPrice[]; accounts: CommercialAccount['account'][]; audit: {id:number;actor_id:string;action:string;reason:string;details:unknown;created_at:string}[] };
 export const getCommercialAccount = () => api<CommercialAccount>('/api/account');
 export const getCommercialAdmin = () => api<CommercialAdmin>('/api/admin');
+export type AdminAccountRow = {user_id:string;plan:string;effectivePlan:string;status:string;period_end:string|null;created_at:string;balances:{available:number;reserved:number}};
+export type AdminAccountsPage = {testMode:true;accounts:AdminAccountRow[];nextCursor:string|null};
+export type AdminAccountDetail = {testMode:true;account:Omit<AdminAccountRow,'balances'>;balances:AdminAccountRow['balances'];operations:{page:number;hasMore:boolean;items:{id:string;kind:string;amount:number;status:string;created_at:string;expires_at:string}[]};ledger:{id:number;amount:number;reason:string;created_at:string;operation_id:string|null}[];orders:{id:string;product:string;amount:number;status:string;created_at:string}[];costs?:EstimatedAiCosts};
+export const listAdminAccounts = (after:string|null=null) => api<AdminAccountsPage>('/api/admin/accounts?'+new URLSearchParams({limit:'20',...(after?{after}:{})}));
+export const getAdminAccountDetail = (userId:string,page=0) => api<AdminAccountDetail>('/api/admin/account?'+new URLSearchParams({userId,page:String(page),limit:'20'}));
 export const updateCommercialPrice = (input: {product:string;amount:number;active:boolean;reason:string}) => api<{updated:true;testMode:true}>('/api/admin/prices', input);
 export const createTestCheckout = (product: string, projectId?: string) => api<{ url: string; orderId?: string; testMode: true; fulfillment: boolean }>('/api/billing/checkout', { product, projectId, orderId: crypto.randomUUID() });
 export const cancelTestSubscription = () => api<{testMode:true;cancelAtPeriodEnd:true;periodEnd:string;message:string}>('/api/billing/cancel', {});

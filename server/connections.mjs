@@ -7,6 +7,7 @@ const migrationGroups = [
   {id:'commercial.sql',tables:['commercial_accounts','commercial_admins','commercial_orders','commercial_prices','credit_batches','credit_operations','credit_ledger','project_entitlements'],functions:['commercial_account_snapshot','reserve_credits','settle_credits','create_test_order','apply_test_billing_event']},
   {id:'ai-budget.sql',tables:['ai_daily_budgets','ai_cost_operations'],functions:['reserve_ai_budget','settle_ai_budget','ai_budget_snapshot']},
   {id:'image-enhancement.sql',tables:[],functions:['image_enhancement_capability']},
+  {id:'admin-users.sql',tables:[],functions:['commercial_admin_accounts','commercial_admin_account_detail']},
 ];
 const failed = code => Object.assign(new Error(code),{code});
 

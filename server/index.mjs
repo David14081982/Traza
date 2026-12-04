@@ -163,6 +163,11 @@ export function createServer({ env = process.env, fetchImpl = fetch, stripeFacto
         const user = await authenticate(req);
         return send(200, route === '/api/account' ? await commercial.account(user.id) : await commercial.admin(user.id));
       }
+      if(req.method==='GET'&&['/api/admin/accounts','/api/admin/account'].includes(route)) {
+        if(!config.commercial)throw fail(503,'El servicio comercial de pruebas está desactivado.');
+        const user=await authenticate(req),query=new URL(req.url,'http://localhost').searchParams;
+        return send(200,route==='/api/admin/accounts'?await commercial.adminAccounts(user.id,query):await commercial.adminAccountDetail(user.id,query));
+      }
       if (req.method !== 'POST') throw fail(404, 'Servicio no encontrado.');
       if (route === '/api/billing/webhook') {
         if (!config.status.stripeTest) throw fail(503, 'Stripe de pruebas no está configurado.');

@@ -15,6 +15,8 @@ export function createCommercialService(config, fetchImpl, stripeClient) {
     try { value = await response.json(); } catch { throw error(502, 'El servicio comercial no devolvió una respuesta válida.'); }
     if (!response.ok) {
       if (value.message?.includes('ADMIN_REQUIRED')) throw error(403, 'Esta cuenta no tiene permisos de administración.');
+      if (value.message?.includes('ACCOUNT_NOT_FOUND')) throw error(404, 'No se encontró esa cuenta comercial.');
+      if (value.message?.includes('INVALID_PAGE')) throw error(400, 'La página solicitada no es válida.');
       if (value.message?.includes('INSUFFICIENT_CREDITS')) throw error(402, 'No tienes créditos de prueba suficientes. No se llamó a la IA.');
       if (value.message?.includes('AI_DAILY_BUDGET_EXCEEDED')) throw error(429, 'Se agotó el presupuesto diario de IA del servicio. No se llamó al proveedor.');
       if (value.message?.includes('Operation identity mismatch')) throw error(409, 'El identificador de operación ya pertenece a otra solicitud.');
@@ -30,6 +32,20 @@ export function createCommercialService(config, fetchImpl, stripeClient) {
   };
   return {
     rpc, account,
+    adminAccounts: async (actor,query) => {
+      if([...query.keys()].some(key=>!['after','limit'].includes(key))||[...query.keys()].some(key=>query.getAll(key).length!==1))throw error(400,'Parámetros de consulta inválidos.');
+      const after=query.get('after')||null,limit=query.has('limit')?Number(query.get('limit')):20;
+      if(after&&!uuid(after)||!Number.isInteger(limit)||limit<1||limit>50)throw error(400,'Cursor o límite inválido.');
+      return rpc('commercial_admin_accounts',{p_actor:actor,p_after:after,p_limit:limit});
+    },
+    adminAccountDetail: async (actor,query) => {
+      if([...query.keys()].some(key=>!['userId','page','limit'].includes(key))||[...query.keys()].some(key=>query.getAll(key).length!==1))throw error(400,'Parámetros de consulta inválidos.');
+      const userId=query.get('userId'),page=query.has('page')?Number(query.get('page')):0,limit=query.has('limit')?Number(query.get('limit')):20;
+      if(!uuid(userId)||!Number.isInteger(page)||page<0||page>10000||!Number.isInteger(limit)||limit<1||limit>50)throw error(400,'Cuenta o página inválida.');
+      const detail=await rpc('commercial_admin_account_detail',{p_actor:actor,p_user:userId,p_page:page,p_limit:limit});
+      if(config.dailyMicros)detail.costs=await rpc('ai_budget_snapshot',{p_user:userId,p_admin:false});
+      return detail;
+    },
     admin: async userId => {
       const snapshot = await rpc('commercial_admin_snapshot', { p_actor: userId });
       if (config.dailyMicros) snapshot.costs = await rpc('ai_budget_snapshot', {p_user:userId,p_admin:true});

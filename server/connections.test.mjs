@@ -6,7 +6,7 @@ import {supabaseHeaders} from './supabase-rest.mjs';
 const json=(value,status=200)=>new Response(JSON.stringify(value),{status,headers:{'Content-Type':'application/json'}});
 const env={APP_ORIGIN:'http://localhost:5173',SUPABASE_URL:'https://example.supabase.co',SUPABASE_PUBLISHABLE_KEY:'sb_publishable_test',SUPABASE_SECRET_KEY:'sb_secret_never_return',OPENAI_API_KEY:'openai_never_return',OPENAI_MODEL:'explicit-model',STRIPE_SECRET_KEY:'sk_test_never_return',STRIPE_WEBHOOK_SECRET:'whsec_never_return',HF_API_KEY:'hf_never_return'};
 const tableNames=['projects','project_versions','billing_events','commercial_accounts','commercial_admins','commercial_orders','commercial_prices','credit_batches','credit_operations','credit_ledger','project_entitlements','ai_daily_budgets','ai_cost_operations'];
-const functionNames=['commercial_account_snapshot','reserve_credits','settle_credits','create_test_order','apply_test_billing_event','reserve_ai_budget','settle_ai_budget','ai_budget_snapshot','image_enhancement_capability'];
+const functionNames=['commercial_account_snapshot','reserve_credits','settle_credits','create_test_order','apply_test_billing_event','reserve_ai_budget','settle_ai_budget','ai_budget_snapshot','image_enhancement_capability','commercial_admin_accounts','commercial_admin_account_detail'];
 const paths=()=>Object.fromEntries([...tableNames.map(name=>`/${name}`),...functionNames.map(name=>`/rpc/${name}`)].map(name=>[name,{}]));
 const success=async(url)=>{
  if(url.endsWith('/auth/v1/health'))return json({name:'GoTrue',version:'v2'});

@@ -1,5 +1,8 @@
 import * as THREE from 'three';
-import {getWallSegments,type Project} from './engine';
+import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import {getWallSegments,pointInPolygon,type Project,type Point} from './engine';
+import {roomPolygon,openingSegment,stairSteps,stairFootprint} from './architecture';
+import polygonClipping from 'polygon-clipping';
 
 export type Surface='plaster'|'brick'|'concrete'|'wood'|'floor';
 /** Small local textures; no third-party asset downloads or invented model geometry. */
@@ -17,7 +20,7 @@ function texture(kind:Surface){
 export function buildArchitecturalModel(project:Project,{roofs=false,textures=true}:{roofs?:boolean;textures?:boolean}={}){
  const group=new THREE.Group();group.name=project.name;group.userData={projectId:project.id,units:'meters'};
  const maps=new Map<Surface,THREE.Texture>();
- const material=(color:string,surface?:Surface)=>{let map:THREE.Texture|undefined;if(textures&&surface){if(!maps.has(surface))maps.set(surface,texture(surface));map=maps.get(surface);}return new THREE.MeshStandardMaterial({color,map,roughness:surface==='wood'?.7:.92,metalness:0});};
+ const material=(color:string,surface?:Surface)=>{let map:THREE.Texture|undefined;if(textures&&surface){if(!maps.has(surface))maps.set(surface,texture(surface));map=maps.get(surface);}return new THREE.MeshStandardMaterial({color,...(map?{map}:{}),roughness:surface==='wood'?.7:.92,metalness:0});};
  const box=(parent:THREE.Object3D,w:number,h:number,d:number,x:number,y:number,z:number,color:string,id?:string,surface?:Surface)=>{
   if(![w,h,d,x,y,z].every(Number.isFinite)||Math.min(w,h,d)<=0)return;
   const mesh=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),material(color,surface));mesh.position.set(x,y,z);mesh.castShadow=true;mesh.receiveShadow=true;
@@ -35,21 +38,31 @@ export function buildArchitecturalModel(project:Project,{roofs=false,textures=tr
   }
   // Stair features are reserved footprints, never fake constructed stairs.
  }
+ const slab=(vertices:Point[],height:number,color:string,id:string,surface:Surface,holes:Point[][]=[])=>{
+  const ring=(v:Point[])=>[...v.map(p=>[p.x,p.y] as [number,number]),[v[0].x,v[0].y] as [number,number]];
+  let polygons:polygonClipping.MultiPolygon=[[[...vertices.map(p=>[p.x,p.y] as [number,number]),[vertices[0].x,vertices[0].y]]]];
+  for(const hole of holes)polygons=polygonClipping.difference(polygons,[ring(hole)]);
+  for(const polygon of polygons){const outline=new THREE.Shape(polygon[0].map(p=>new THREE.Vector2(p[0],-p[1])));for(const hole of polygon.slice(1))outline.holes.push(new THREE.Path(hole.map(p=>new THREE.Vector2(p[0],-p[1]))));const mesh=new THREE.Mesh(new THREE.ShapeGeometry(outline),material(color,surface));mesh.rotation.x=-Math.PI/2;mesh.position.y=height;mesh.userData={id,selectable:true};mesh.receiveShadow=true;mesh.castShadow=true;mesh.material.side=THREE.DoubleSide;group.add(mesh);}
+ };
+ const windowPane=(a:Point,b:Point,o:{sill:number;height:number;width:number},e:number,id:string)=>{
+  const g=new THREE.Group();g.position.set((a.x+b.x)/2,e,(a.y+b.y)/2);g.rotation.y=-Math.atan2(b.y-a.y,b.x-a.x);group.add(g);
+  const pane=box(g,o.width,o.height,.025,0,o.sill+o.height/2,0,'#a9ced5',id);
+  if(pane){(pane.material as THREE.MeshStandardMaterial).transparent=true;(pane.material as THREE.MeshStandardMaterial).opacity=.28;pane.castShadow=false;}
+  for(const sign of [-1,1])box(g,.035,o.height,.07,sign*(o.width/2-.017),o.sill+o.height/2,0,'#6c7470',id);
+  for(const h of [o.sill+.02,o.sill+o.height-.02])box(g,o.width,.04,.07,0,h,0,'#6c7470',id);
+ };
  for(const room of project.rooms){
-  const e=elevation(room.level);box(group,room.width,.06,room.depth,room.x+room.width/2,e,room.y+room.depth/2,room.color,room.id,'floor');
-  if(roofs&&!/acceso común abierto|patio|exterior/i.test(room.name))box(group,room.width,.12,room.depth,room.x+room.width/2,e+room.height+.06,room.y+room.depth/2,'#ded7c9',room.id,'concrete');
-  for(const o of room.windows){
-   const horizontal=o.wall==='north'||o.wall==='south';const x=room.x+(horizontal?o.offset+o.width/2:o.wall==='east'?room.width:0),z=room.y+(horizontal?(o.wall==='south'?room.depth:0):o.offset+o.width/2);
-   const pane=box(group,horizontal?o.width:.025,o.height,horizontal?.025:o.width,x,e+o.sill+o.height/2,z,'#a9ced5',room.id);
-   if(pane){(pane.material as THREE.MeshStandardMaterial).transparent=true;(pane.material as THREE.MeshStandardMaterial).opacity=.28;pane.castShadow=false;}
-   for(const sign of [-1,1])box(group,horizontal?.035:.07,o.height,horizontal?.07:.035,x+(horizontal?sign*(o.width/2-.017):0),e+o.sill+o.height/2,z+(horizontal?0:sign*(o.width/2-.017)),'#6c7470',room.id);
-   for(const height of [o.sill+.02,o.sill+o.height-.02])box(group,horizontal?o.width:.07,.04,horizontal?.07:o.width,x,e+height,z,'#6c7470',room.id);
-  }
+  const e=elevation(room.level),outline=roomPolygon(room),holes=(project.stairs??[]).filter(s=>s.toLevel===room.level).map(stairFootprint);
+  slab(outline,e+.03,room.color,room.id,'floor',holes);
+  if(roofs&&!/acceso com\u00fan abierto|patio|exterior/i.test(room.name))slab(outline,e+room.height,'#ded7c9',room.id,'concrete',(project.stairs??[]).filter(s=>s.fromLevel===room.level).map(stairFootprint));
+  for(const o of room.windows){const edge=openingSegment(room,o);if(edge)windowPane(edge.start,edge.end,o,e,room.id);}
  }
+ for(const wall of project.freeWalls??[])for(const o of wall.windows){const dx=wall.end.x-wall.start.x,dy=wall.end.y-wall.start.y,len=Math.hypot(dx,dy);if(len>0){const a={x:wall.start.x+dx/len*o.offset,y:wall.start.y+dy/len*o.offset},b={x:a.x+dx/len*o.width,y:a.y+dy/len*o.width};windowPane(a,b,o,elevation(wall.level),wall.id);}}
  for(const wall of getWallSegments(project)){
-  const room=project.rooms.find(r=>r.id===wall.roomId);const surface=room?.material??'plaster';
-  box(group,Math.max(wall.thickness,Math.abs(wall.x2-wall.x1)),wall.height,Math.max(wall.thickness,Math.abs(wall.y2-wall.y1)),(wall.x1+wall.x2)/2,elevation(wall.level)+wall.bottom+wall.height/2,(wall.y1+wall.y2)/2,surface==='brick'?'#e7c6b3':surface==='wood'?'#e3c8a6':'#fbf8f0',wall.roomId,surface);
+  const owner=project.rooms.find(r=>r.id===wall.roomId)??project.freeWalls?.find(r=>r.id===wall.roomId),surface=owner?.material??'plaster';
+  const mesh=box(group,Math.hypot(wall.x2-wall.x1,wall.y2-wall.y1),wall.height,wall.thickness,(wall.x1+wall.x2)/2,elevation(wall.level)+wall.bottom+wall.height/2,(wall.y1+wall.y2)/2,surface==='brick'?'#e7c6b3':surface==='wood'?'#e3c8a6':'#fbf8f0',wall.roomId,surface);if(mesh)mesh.rotation.y=-Math.atan2(wall.y2-wall.y1,wall.x2-wall.x1);
  }
+ for(const stair of project.stairs??[])for(const step of stairSteps(project,stair)){const mesh=box(group,step.width,step.height,step.depth,step.x,step.z+step.height/2,step.y,'#d5c5b2',stair.id,'concrete');if(mesh)mesh.rotation.y=-step.rotation*Math.PI/180;}
  for(const f of project.furniture){
   const g=new THREE.Group();g.position.set(f.x+f.width/2,elevation(f.level)+.035,f.y+f.depth/2);g.rotation.y=-f.rotation*Math.PI/180;group.add(g);
   const b=(w:number,h:number,d:number,x:number,y:number,z:number,color=f.color,surface?:Surface)=>box(g,w,h,d,x,y,z,color,f.id,surface);
@@ -61,15 +74,28 @@ export function buildArchitecturalModel(project:Project,{roofs=false,textures=tr
   else if(f.kind==='car'){b(w,h*.45,d,0,h*.35,0);b(w*.85,h*.45,d*.55,0,h*.72,0,'#647982');for(const x of [-.46,.46])for(const z of [-.32,.32])b(w*.08,h*.24,d*.13,w*x,h*.16,d*z,'#333538');}
   else b(w,h,d,0,h/2,0);
  }
+ // Batch static parts by selectable object and material. Geometry stays in world metres,
+ // while a window frame no longer costs four separate draws on a phone.
+ group.updateMatrixWorld(true);
+ const batches=new Map<string,THREE.Mesh<THREE.BufferGeometry,THREE.MeshStandardMaterial>[]>();
+ group.traverse(o=>{if(o instanceof THREE.Mesh&&o.material instanceof THREE.MeshStandardMaterial&&o.userData.selectable){const m=o.material,key=[o.userData.id,m.color.getHex(),m.map?.uuid,m.opacity,m.transparent,m.side,o.castShadow].join(':');if(!batches.has(key))batches.set(key,[]);batches.get(key)!.push(o);}});
+ for(const meshes of batches.values()){if(meshes.length<2)continue;const geometries=meshes.map(mesh=>mesh.geometry.clone().applyMatrix4(mesh.matrixWorld)),merged=mergeGeometries(geometries);for(const g of geometries)g.dispose();if(!merged)continue;const first=meshes[0],mesh=new THREE.Mesh(merged,first.material);mesh.userData={...first.userData};mesh.castShadow=first.castShadow;mesh.receiveShadow=first.receiveShadow;for(const old of meshes){old.removeFromParent();old.geometry.dispose();if(old.material!==first.material)old.material.dispose();}group.add(mesh);}
  return group;
 }
 
 export function disposeModel(root:THREE.Object3D){const materials=new Set<THREE.Material>(),textures=new Set<THREE.Texture>();root.traverse(o=>{if(o instanceof THREE.Mesh||o instanceof THREE.LineSegments){o.geometry.dispose();for(const m of Array.isArray(o.material)?o.material:[o.material])materials.add(m);}});for(const m of materials){if(m instanceof THREE.MeshStandardMaterial&&m.map)textures.add(m.map);m.dispose();}for(const t of textures)t.dispose();}
 
-/** A walking camera cannot pass solid wall segments or leave the room footprint. */
-export function canWalk(project:Project,x:number,z:number,eye:number){
- const room=project.rooms.find(r=>{const e=project.levels.find(l=>l.id===r.level)?.elevation??0;return eye>e&&eye<e+r.height&&x>=r.x&&x<=r.x+r.width&&z>=r.y&&z<=r.y+r.depth;});if(!room)return false;
- const radius=.14,foot=project.levels.find(l=>l.id===room.level)?.elevation??0;
- if(project.furniture.some(f=>{if(f.level!==room.level)return false;const angle=f.rotation*Math.PI/180,c=Math.abs(Math.cos(angle)),s=Math.abs(Math.sin(angle)),w=f.width*c+f.depth*s,d=f.width*s+f.depth*c;return Math.abs(x-f.x-f.width/2)<w/2+radius&&Math.abs(z-f.y-f.depth/2)<d/2+radius;}))return false;
- return !getWallSegments(project).some(w=>{const e=project.levels.find(l=>l.id===w.level)?.elevation??0;if(e+w.bottom>=eye+.16||e+w.bottom+w.height<=foot+.08)return false;return x>=Math.min(w.x1,w.x2)-w.thickness/2-radius&&x<=Math.max(w.x1,w.x2)+w.thickness/2+radius&&z>=Math.min(w.y1,w.y2)-w.thickness/2-radius&&z<=Math.max(w.y1,w.y2)+w.thickness/2+radius;});
+/** Compile geometry once for repeated collision queries (tour and walking). */
+export function createWalkability(project:Project){
+ const rooms=project.rooms.map(r=>({...r,polygon:roomPolygon(r),e:project.levels.find(l=>l.id===r.level)?.elevation??0}));
+ const walls=getWallSegments(project).map(w=>({...w,e:project.levels.find(l=>l.id===w.level)?.elevation??0}));
+ const stairs=(project.stairs??[]).map(s=>({...s,polygon:stairFootprint(s)}));
+ return (x:number,z:number,eye:number)=>{
+ const room=rooms.find(r=>eye>r.e&&eye<r.e+r.height&&pointInPolygon({x,y:z},r.polygon));if(!room)return false;
+ const radius=.14,foot=room.e;
+ if(stairs.some(s=>(s.toLevel===room.level||s.fromLevel===room.level)&&pointInPolygon({x,y:z},s.polygon)))return false;
+ if(project.furniture.some(f=>{if(f.level!==room.level)return false;const angle=-f.rotation*Math.PI/180,dx=x-f.x-f.width/2,dz=z-f.y-f.depth/2;const lx=dx*Math.cos(angle)-dz*Math.sin(angle),lz=dx*Math.sin(angle)+dz*Math.cos(angle);return Math.abs(lx)<f.width/2+radius&&Math.abs(lz)<f.depth/2+radius;}))return false;
+ return !walls.some(w=>{if(w.e+w.bottom>=eye+.16||w.e+w.bottom+w.height<=foot+.08)return false;const dx=w.x2-w.x1,dy=w.y2-w.y1,den=dx*dx+dy*dy,t=den?Math.max(0,Math.min(1,((x-w.x1)*dx+(z-w.y1)*dy)/den)):0;return Math.hypot(x-w.x1-t*dx,z-w.y1-t*dy)<w.thickness/2+radius;});
+ };
 }
+export function canWalk(project:Project,x:number,z:number,eye:number){return createWalkability(project)(x,z,eye);}
