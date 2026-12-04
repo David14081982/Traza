@@ -1,16 +1,59 @@
+import { parseRegulatoryEvidence, type RegulatoryEvidence } from './regulatoryEvidence'
+
 export type Wall = 'north' | 'south' | 'east' | 'west'
 export interface Opening { id: string; wall: Wall; offset: number; width: number; height: number; sill: number }
-export interface Room { id: string; name: string; x: number; y: number; width: number; depth: number; height: number; level: number; color: string; doors: Opening[]; windows: Opening[] }
-export interface Furniture { id: string; name: string; x: number; y: number; width: number; depth: number; height: number; rotation: number; level: number; color: string }
+export interface Point { x: number; y: number }
+export interface Room { id: string; name: string; x: number; y: number; width: number; depth: number; height: number; level: number; color: string; doors: Opening[]; windows: Opening[]; material?: 'plaster' | 'brick' | 'concrete' | 'wood' }
+export interface Furniture { id: string; name: string; x: number; y: number; width: number; depth: number; height: number; rotation: number; level: number; color: string; kind?: 'block' | 'sofa' | 'bed' | 'table' | 'tree' | 'car' }
+export interface SiteFeature { id: string; kind: 'courtyard' | 'parking' | 'landscape' | 'stair'; name: string; x: number; y: number; width: number; depth: number; level: number }
 export interface Level { id: number; name: string; elevation: number }
 export interface ReferenceImage { dataUrl: string; widthPx: number; heightPx: number; metersPerPixel: number; originX: number; originY: number }
-export interface Project { id: string; name: string; category: string; createdAt: string; updatedAt: string; plot: { width: number; depth: number }; rooms: Room[]; furniture: Furniture[]; levels: Level[]; notes: string[]; description: string; referenceImage?: ReferenceImage }
+export interface Project { id: string; name: string; category: string; createdAt: string; updatedAt: string; plot: { width: number; depth: number; vertices?: Point[] }; rooms: Room[]; furniture: Furniture[]; levels: Level[]; notes: string[]; description: string; referenceImage?: ReferenceImage; siteFeatures?: SiteFeature[]; regulatoryEvidence?: RegulatoryEvidence }
 export interface Issue { id: string; severity: 'error' | 'warning' | 'info'; message: string; roomId?: string }
 export interface WallSegment { id: string; roomId: string; x1: number; y1: number; x2: number; y2: number; bottom: number; height: number; level: number; thickness: number; color: string }
 export interface ProjectInput { name: string; category: string; width: number; depth: number; description: string }
 const EPS = 0.001
 const WALL_THICKNESS = .12
 const near = (a: number, b: number) => Math.abs(a - b) < EPS
+export function polygonArea(vertices: Point[]): number { return Math.abs(vertices.reduce((sum, p, i) => { const q = vertices[(i + 1) % vertices.length]; return sum + p.x * q.y - q.x * p.y }, 0)) / 2 }
+const cross = (a: Point, b: Point, c: Point) => (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)
+function onSegment(p: Point, a: Point, b: Point): boolean { return Math.abs(cross(a, b, p)) < 1e-8 && p.x >= Math.min(a.x, b.x) - 1e-8 && p.x <= Math.max(a.x, b.x) + 1e-8 && p.y >= Math.min(a.y, b.y) - 1e-8 && p.y <= Math.max(a.y, b.y) + 1e-8 }
+export function pointInPolygon(p: Point, vertices: Point[]): boolean {
+  let inside = false
+  for (let i = 0, j = vertices.length - 1; i < vertices.length; j = i++) {
+    const a = vertices[j], b = vertices[i]
+    if (onSegment(p, a, b)) return true
+    if ((a.y > p.y) !== (b.y > p.y) && p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x) inside = !inside
+  }
+  return inside
+}
+export function validPolygon(vertices: Point[], width: number, depth: number): boolean {
+  if (vertices.length < 3 || vertices.length > 64 || vertices.some(p => !Number.isFinite(p.x) || !Number.isFinite(p.y) || p.x < 0 || p.y < 0 || p.x > width || p.y > depth) || polygonArea(vertices) < .01) return false
+  for (let i = 0; i < vertices.length; i++) {
+    const a = vertices[i], b = vertices[(i + 1) % vertices.length]
+    if (Math.hypot(a.x - b.x, a.y - b.y) < 1e-6) return false
+    for (let j = i + 1; j < vertices.length; j++) {
+      if (j === i + 1 || (i === 0 && j === vertices.length - 1)) continue
+      const c = vertices[j], d = vertices[(j + 1) % vertices.length]
+      if ((cross(a, b, c) * cross(a, b, d) < 0 && cross(c, d, a) * cross(c, d, b) < 0) || onSegment(c, a, b) || onSegment(d, a, b) || onSegment(a, c, d) || onSegment(b, c, d)) return false
+    }
+  }
+  return true
+}
+export function plotBoundary(plot: Project['plot']): Point[] { return plot.vertices ?? [{ x: 0, y: 0 }, { x: plot.width, y: 0 }, { x: plot.width, y: plot.depth }, { x: 0, y: plot.depth }] }
+/** Exact axis-aligned containment: corners plus concave crossings; no bounding-box approximation. */
+export function rectangleInPolygon(r: { x: number; y: number; width: number; depth: number }, vertices: Point[], margin = 0): boolean {
+  const x = r.x - margin, y = r.y - margin, w = r.width + margin * 2, d = r.depth + margin * 2
+  if (![x, y, w, d].every(Number.isFinite) || w <= 0 || d <= 0) return false
+  const corners = [{ x, y }, { x: x + w, y }, { x: x + w, y: y + d }, { x, y: y + d }]
+  if (corners.some(p => !pointInPolygon(p, vertices))) return false
+  if (vertices.some(p => p.x > x + 1e-8 && p.x < x + w - 1e-8 && p.y > y + 1e-8 && p.y < y + d - 1e-8)) return false
+  for (let i = 0; i < 4; i++) for (let j = 0; j < vertices.length; j++) {
+    const a = corners[i], b = corners[(i + 1) % 4], c = vertices[j], e = vertices[(j + 1) % vertices.length]
+    if (cross(a, b, c) * cross(a, b, e) < -1e-10 && cross(c, e, a) * cross(c, e, b) < -1e-10) return false
+  }
+  return true
+}
 export const uid = () => globalThis.crypto?.randomUUID?.() ?? `traza-${Date.now()}-${Math.random().toString(36).slice(2)}`
 export const defaultRoom = (x = 0, y = 0, level = 0): Room => ({ id: uid(), name: 'Habitación', x, y, width: 3, depth: 3, height: 2.8, level, color: '#b4c8bd', doors: [{ id: uid(), wall: 'south', offset: 1, width: .9, height: 2.1, sill: 0 }], windows: [{ id: uid(), wall: 'north', offset: 1, width: 1, height: 1.1, sill: 1 }] })
 /** Rotate a rectangular room clockwise about its center, preserving opening locations. */
@@ -27,7 +70,7 @@ export function blankProject(input: ProjectInput): Project {
 }
 
 /** Bounded housing templates: counts/dimensions are interpreted, arbitrary prose is not. */
-function generateHouse(p: Project, input: ProjectInput): void {
+function generateHouse(p: Project, input: ProjectInput, variant = 0): void {
   const text = input.description.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
   const numberWords: Record<string, number> = { cero: 0, un: 1, una: 1, uno: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7, ocho: 8, nueve: 9, diez: 10, once: 11, doce: 12 }
   const quantity = `(-?\\d+(?:[.,]\\d+)?|${Object.keys(numberWords).join('|')})`
@@ -59,6 +102,7 @@ function generateHouse(p: Project, input: ProjectInput): void {
   const maxWidth = Math.min(input.width, envelope[0]) - WALL_THICKNESS, maxDepth = Math.min(input.depth, envelope[1]) - WALL_THICKNESS
   type Candidate = { mask: number; rotated: boolean; left: number; right: number; depth: number; width: number; score: number }
   let best: Candidate | undefined
+  const viable: Candidate[] = []
   // At most 12 programmed rooms -> 8192 cheap candidates, including a global rotation.
   for (const rotated of [false, true]) for (let mask = 0; mask < 2 ** specs.length; mask++) {
     let left = 0, right = 0, leftDepth = 0, rightDepth = 0
@@ -68,8 +112,9 @@ function generateHouse(p: Project, input: ProjectInput): void {
     })
     const width = left + corridorWidth + right, depth = Math.max(leftDepth, rightDepth), score = width * depth + Math.abs(width - depth) * .01
     const candidate = { mask, rotated, left, right, width, depth, score }
-    if ((rotated ? depth : width) <= maxWidth + EPS && (rotated ? width : depth) <= maxDepth + EPS && (!best || score < best.score)) best = candidate
+    if ((rotated ? depth : width) <= maxWidth + EPS && (rotated ? width : depth) <= maxDepth + EPS) { if (!best || score < best.score) best = candidate; if (variant) viable.push(candidate) }
   }
+  if (variant && viable.length) best = viable.sort((a, b) => a.score - b.score)[Math.min(variant, viable.length - 1)]
   if (!best) {
     fail(`no cabe el programa completo de ${bedrooms.value} recámaras, ${baths.value} baños, estancia-comedor, cocina y circulación en ${Math.min(input.width, envelope[0])} × ${Math.min(input.depth, envelope[1])} m, con los tamaños solicitados o de plantilla. Se probaron pasillos de uno y dos lados en dos orientaciones; esto no demuestra que otras distribuciones sean imposibles. Reduce el programa, amplía el terreno o dibuja otra solución.`); return
   }
@@ -94,6 +139,13 @@ function generateHouse(p: Project, input: ProjectInput): void {
     `Plantilla de una planta: recámaras ${bedSize.join(' × ')} m, baños ${bathSize.join(' × ')} m, cocina ${kitchenSize.join(' × ')} m y estancia-comedor ${livingSize.join(' × ')} m; medidas entre ejes. Las dimensiones no indicadas son supuestos editables, no mínimos normativos. Circulación de 1.2 m entre ejes y margen exterior de muro de 0.06 m.`,
     'Se evaluaron distribuciones de pasillo en dos orientaciones; no se afirma optimización global. La plantilla solo interpreta cantidades y dimensiones de estos espacios. Orientación solar, relaciones especiales, ventilación reglamentaria y otras instrucciones requieren revisión.')
   if (envelope[0] !== input.width || envelope[1] !== input.depth) p.notes.push(`La dimensión de vivienda ${envelope.join(' × ')} m se utilizó como envolvente máxima, sin garantizar que toda su superficie quede construida.`)
+}
+
+/** Alternative feasible room partitions; used by the bounded geometric planner. */
+export function housingVariants(input: ProjectInput): Project[] {
+  const baseline = createProject(input)
+  if (!baseline.rooms.length || /departament|apartament/i.test(`${input.category} ${input.description}`)) return baseline.rooms.length ? [baseline] : []
+  return [baseline, ...[2, 6, 12].map(variant => { const p = blankProject(input); generateHouse(p, input, variant); return p }).filter(p => p.rooms.length)]
 }
 
 export function createProject(input: ProjectInput): Project {
@@ -218,8 +270,10 @@ export function validateProject(p: Project): Issue[] {
   const issues: Issue[] = []
   const add = (severity: Issue['severity'], message: string, roomId?: string) => issues.push({ id: `issue-${issues.length}`, severity, message, roomId })
   if (![p.plot.width, p.plot.depth].every(n => Number.isFinite(n) && n > 0 && n <= 1000)) add('error', 'Dimensiones del terreno inválidas.')
+  const boundary = plotBoundary(p.plot), boundaryValid = validPolygon(boundary, p.plot.width, p.plot.depth)
+  if (!boundaryValid) add('error', 'Polígono del terreno inválido: debe ser simple, sin cruces y dentro de sus dimensiones.')
   const seen = new Set<string>()
-  for (const item of [...p.rooms, ...p.furniture]) { if (seen.has(item.id)) add('error', 'Hay identificadores de elementos duplicados.', item.id); seen.add(item.id) }
+  for (const item of [...p.rooms, ...p.furniture, ...(p.siteFeatures ?? [])]) { if (seen.has(item.id)) add('error', 'Hay identificadores de elementos duplicados.', item.id); seen.add(item.id) }
   const graph = new Map<string, Set<string>>(p.rooms.map(r => [r.id, new Set()]))
   const accessible = new Set<string>()
   const levelIds = new Set(p.levels.map(l => l.id))
@@ -231,13 +285,14 @@ export function validateProject(p: Project): Issue[] {
     if (!map) {
       const rooms = p.rooms.filter(r => r.level === room.level && [r.x, r.y, r.width, r.depth].every(Number.isFinite) && r.width > 0 && r.depth > 0)
       const clampX = (x: number) => Math.min(p.plot.width, Math.max(0, x)), clampY = (y: number) => Math.min(p.plot.depth, Math.max(0, y))
-      const xs = [...new Set([0, p.plot.width, ...rooms.flatMap(r => [clampX(r.x), clampX(r.x + r.width)])])].sort((a, b) => a - b)
-      const ys = [...new Set([0, p.plot.depth, ...rooms.flatMap(r => [clampY(r.y), clampY(r.y + r.depth)])])].sort((a, b) => a - b)
+      const xs = [...new Set([0, p.plot.width, ...boundary.map(v => v.x), ...rooms.flatMap(r => [clampX(r.x), clampX(r.x + r.width)])])].sort((a, b) => a - b)
+      const ys = [...new Set([0, p.plot.depth, ...boundary.map(v => v.y), ...rooms.flatMap(r => [clampY(r.y), clampY(r.y + r.depth)])])].sort((a, b) => a - b)
       const columns = xs.length - 1, rows = ys.length - 1, occupied = new Uint8Array(columns * rows), reached = new Uint8Array(columns * rows)
       for (const r of rooms) {
         const x1 = xs.indexOf(clampX(r.x)), x2 = xs.indexOf(clampX(r.x + r.width)), y1 = ys.indexOf(clampY(r.y)), y2 = ys.indexOf(clampY(r.y + r.depth))
         for (let y = y1; y < y2; y++) occupied.fill(1, y * columns + x1, y * columns + x2)
       }
+      if (p.plot.vertices) for (let y = 0; y < rows; y++) for (let x = 0; x < columns; x++) if (!rectangleInPolygon({ x: xs[x], y: ys[y], width: xs[x + 1] - xs[x], depth: ys[y + 1] - ys[y] }, boundary)) occupied[y * columns + x] = 1
       const queue: number[] = []
       const visit = (index: number) => { if (!occupied[index] && !reached[index]) { reached[index] = 1; queue.push(index) } }
       for (let x = 0; x < columns; x++) { visit(x); visit((rows - 1) * columns + x) }
@@ -254,6 +309,7 @@ export function validateProject(p: Project): Issue[] {
     const dx = door.wall === 'west' ? -1 : door.wall === 'east' ? 1 : 0, dy = door.wall === 'north' ? -1 : door.wall === 'south' ? 1 : 0
     const x = room.x + (dx ? dx > 0 ? room.width : 0 : door.offset + door.width / 2) + dx * EPS
     const y = room.y + (dy ? dy > 0 ? room.depth : 0 : door.offset + door.width / 2) + dy * EPS
+    if (p.plot.vertices && !pointInPolygon({ x, y }, boundary)) return false
     if (x < 0 || y < 0 || x > p.plot.width || y > p.plot.depth) return true
     const col = map.xs.findIndex((v, i) => i < map!.xs.length - 1 && x >= v && x < map!.xs[i + 1])
     const row = map.ys.findIndex((v, i) => i < map!.ys.length - 1 && y >= v && y < map!.ys[i + 1])
@@ -264,6 +320,8 @@ export function validateProject(p: Project): Issue[] {
     if (!levelIds.has(r.level)) add('error', `${r.name}: el nivel no existe.`, r.id)
     if (r.x < -EPS || r.y < -EPS || r.x + r.width > p.plot.width + EPS || r.y + r.depth > p.plot.depth + EPS) add('error', `${r.name}: está fuera del terreno.`, r.id)
     else if (r.x - WALL_THICKNESS / 2 < -EPS || r.y - WALL_THICKNESS / 2 < -EPS || r.x + r.width + WALL_THICKNESS / 2 > p.plot.width + EPS || r.y + r.depth + WALL_THICKNESS / 2 > p.plot.depth + EPS) add('warning', `${r.name}: el espesor físico del muro sale del terreno. Las medidas se toman entre ejes; el muro de 0.12 m se extiende 0.06 m a cada lado. Ajusta su posición o dimensión.`, r.id)
+    if (p.plot.vertices && boundaryValid && !rectangleInPolygon(r, boundary)) add('error', `${r.name}: está fuera del polígono real del terreno.`, r.id)
+    else if (p.plot.vertices && boundaryValid && !rectangleInPolygon(r, boundary, WALL_THICKNESS / 2)) add('warning', `${r.name}: el espesor físico del muro rebasa el polígono del terreno.`, r.id)
     if (!r.doors.length) add('warning', `${r.name}: no tiene puertas.`, r.id)
     if (!r.windows.length && !/acceso|pasillo|circulaci/i.test(r.name)) add('warning', `${r.name}: no tiene ventanas; revisar ventilación.`, r.id)
     const all = [...r.doors, ...r.windows]
@@ -304,11 +362,23 @@ export function validateProject(p: Project): Issue[] {
   const queue = [...accessible]
   for (let i = 0; i < queue.length; i++) for (const next of graph.get(queue[i]) ?? []) if (!accessible.has(next)) { accessible.add(next); queue.push(next) }
   for (const r of p.rooms) if (!accessible.has(r.id)) add('warning', `${r.name}: sin conexión por puertas a un espacio exterior.`, r.id)
+  if (p.levels.some(l => l.elevation > Math.min(...p.levels.map(level => level.elevation)) && p.rooms.some(r => r.level === l.id))) add('warning', 'Planta alta: acceso entre niveles, escalera, capacidad estructural y cimentación no verificados. Una reserva de escalera no demuestra una conexión ejecutable.')
+  const overlap = (a: { x: number; y: number; width: number; depth: number }, b: { x: number; y: number; width: number; depth: number }) => Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x) > EPS && Math.min(a.y + a.depth, b.y + b.depth) - Math.max(a.y, b.y) > EPS
+  for (const feature of p.siteFeatures ?? []) {
+    if (![feature.x, feature.y, feature.width, feature.depth].every(Number.isFinite) || feature.width <= 0 || feature.depth <= 0 || !levelIds.has(feature.level)) add('error', `${feature.name}: espacio exterior con dimensiones o nivel inválidos.`)
+    else if (!boundaryValid || !rectangleInPolygon(feature, boundary)) add('error', `${feature.name}: espacio exterior fuera del terreno real.`)
+    for (const room of p.rooms) if (room.level === feature.level && overlap(feature, room)) add('error', `${feature.name} invade ${room.name}; el espacio libre no puede estar edificado.`, room.id)
+  }
+  for (let i = 0; i < (p.siteFeatures?.length ?? 0); i++) for (let j = i + 1; j < p.siteFeatures!.length; j++) {
+    const a = p.siteFeatures![i], b = p.siteFeatures![j]
+    if (a.level === b.level && overlap(a, b)) add('error', `${a.name} y ${b.name}: espacios exteriores superpuestos.`)
+  }
   for (const f of p.furniture) {
     const theta = f.rotation * Math.PI / 180, w = Math.abs(f.width * Math.cos(theta)) + Math.abs(f.depth * Math.sin(theta)), d = Math.abs(f.width * Math.sin(theta)) + Math.abs(f.depth * Math.cos(theta)), cx = f.x + f.width / 2, cy = f.y + f.depth / 2
     if (![f.x, f.y, f.width, f.depth, f.height, f.rotation].every(Number.isFinite) || f.width <= 0 || f.depth <= 0 || f.height <= 0 || !levelIds.has(f.level)) add('error', `${f.name}: geometría o nivel inválido.`)
     else if (cx - w / 2 < -EPS || cy - d / 2 < -EPS || cx + w / 2 > p.plot.width + EPS || cy + d / 2 > p.plot.depth + EPS) add('error', `${f.name}: mobiliario fuera del terreno.`)
-    else if (!p.rooms.some(r => r.level === f.level && cx - w / 2 >= r.x - EPS && cy - d / 2 >= r.y - EPS && cx + w / 2 <= r.x + r.width + EPS && cy + d / 2 <= r.y + r.depth + EPS)) add('warning', `${f.name}: cruza muros o está fuera de una habitación.`)
+    else if (!p.rooms.some(r => r.level === f.level && cx - w / 2 >= r.x - EPS && cy - d / 2 >= r.y - EPS && cx + w / 2 <= r.x + r.width + EPS && cy + d / 2 <= r.y + r.depth + EPS) && !(p.siteFeatures ?? []).some(s => s.level === f.level && ((f.kind === 'car' && s.kind === 'parking') || (f.kind === 'tree' && s.kind === 'landscape')) && cx - w / 2 >= s.x - EPS && cy - d / 2 >= s.y - EPS && cx + w / 2 <= s.x + s.width + EPS && cy + d / 2 <= s.y + s.depth + EPS)) add('warning', `${f.name}: cruza muros o está fuera de una habitación.`)
+    if (p.plot.vertices && boundaryValid && !rectangleInPolygon({ x: cx - w / 2, y: cy - d / 2, width: w, depth: d }, boundary)) add('error', `${f.name}: mobiliario fuera del polígono del terreno (envolvente de rotación).`)
   }
   const corners = (f: Furniture) => {
     const theta = f.rotation * Math.PI / 180, c = Math.cos(theta), s = Math.sin(theta), cx = f.x + f.width / 2, cy = f.y + f.depth / 2
@@ -330,6 +400,7 @@ export function validateProject(p: Project): Issue[] {
   }
   add('info', 'Comprobación geométrica preliminar. La conectividad comprueba puertas y salida a espacio libre del terreno; anchos de circulación, recorridos entre niveles y normativa requieren revisión profesional.')
   add('info', 'Convención dimensional: habitaciones y áreas se miden entre ejes de muros, no como medidas interiores libres. Los muros tienen 0.12 m de espesor centrado en sus ejes; el espacio útil y el ancho libre de paso son menores.')
+  if (p.plot.vertices) add('info', 'En lotes poligonales, la conectividad usa celdas interiores conservadoras; un borde oblicuo puede requerir comprobar el recorrido manualmente. No se confirma acceso autorizado a vía pública.')
   return issues
 }
 
@@ -340,13 +411,21 @@ export function parseProject(value: unknown): Project {
   const num = (v: unknown): number => { if (typeof v !== 'number' || !Number.isFinite(v) || Math.abs(v) > 1e6) throw new Error('Medida inválida en el proyecto.'); return v }
   const list = (v: unknown, max: number): unknown[] => { if (!Array.isArray(v) || v.length > max) throw new Error('Lista del proyecto inválida o demasiado grande.'); return v }
   const color = (v: unknown) => { const c = str(v, 32); if (!/^#[\da-f]{6}$/i.test(c)) throw new Error('Color inválido.'); return c }
+  const enumeration = <T extends string>(v: unknown, allowed: readonly T[]): T => { if (typeof v !== 'string' || !allowed.includes(v as T)) throw new Error('Tipo o material del elemento inválido.'); return v as T }
   const openingFrom = (v: unknown): Opening => { const o = object(v); if (!['north', 'south', 'east', 'west'].includes(String(o.wall))) throw new Error('Muro de apertura inválido.'); return { id: str(o.id), wall: o.wall as Wall, offset: num(o.offset), width: num(o.width), height: num(o.height), sill: num(o.sill) } }
   const raw = object(value), plot = object(raw.plot)
-  const rooms = list(raw.rooms, 250).map(v => { const r = object(v); return { id: str(r.id), name: str(r.name), x: num(r.x), y: num(r.y), width: num(r.width), depth: num(r.depth), height: num(r.height), level: num(r.level), color: color(r.color), doors: list(r.doors, 40).map(openingFrom), windows: list(r.windows, 40).map(openingFrom) } })
-  const furniture = list(raw.furniture, 1000).map(v => { const f = object(v); return { id: str(f.id), name: str(f.name), x: num(f.x), y: num(f.y), width: num(f.width), depth: num(f.depth), height: num(f.height), rotation: num(f.rotation), level: num(f.level), color: color(f.color) } })
+  const rooms: Room[] = list(raw.rooms, 250).map(v => { const r = object(v); return { id: str(r.id), name: str(r.name), x: num(r.x), y: num(r.y), width: num(r.width), depth: num(r.depth), height: num(r.height), level: num(r.level), color: color(r.color), doors: list(r.doors, 40).map(openingFrom), windows: list(r.windows, 40).map(openingFrom), ...(r.material !== undefined ? { material: enumeration(r.material, ['plaster', 'brick', 'concrete', 'wood'] as const) } : {}) } })
+  const furniture: Furniture[] = list(raw.furniture, 1000).map(v => { const f = object(v); return { id: str(f.id), name: str(f.name), x: num(f.x), y: num(f.y), width: num(f.width), depth: num(f.depth), height: num(f.height), rotation: num(f.rotation), level: num(f.level), color: color(f.color), ...(f.kind !== undefined ? { kind: enumeration(f.kind, ['block', 'sofa', 'bed', 'table', 'tree', 'car'] as const) } : {}) } })
   const levels = list(raw.levels, 20).map(v => { const l = object(v); return { id: num(l.id), name: str(l.name), elevation: num(l.elevation) } })
   if (!levels.length || new Set(levels.map(l => l.id)).size !== levels.length) throw new Error('Niveles inválidos o duplicados.')
   const p: Project = { id: str(raw.id), name: str(raw.name), category: str(raw.category), createdAt: str(raw.createdAt), updatedAt: str(raw.updatedAt), plot: { width: num(plot.width), depth: num(plot.depth) }, rooms, furniture, levels, notes: list(raw.notes, 100).map(v => str(v, 10000)), description: str(raw.description, 10000) }
+  if (raw.regulatoryEvidence !== undefined) { const evidence = parseRegulatoryEvidence(raw.regulatoryEvidence); if (evidence) p.regulatoryEvidence = evidence }
+  if (plot.vertices !== undefined) {
+    const vertices = list(plot.vertices, 64).map(value => { const point = object(value); return { x: num(point.x), y: num(point.y) } })
+    if (!validPolygon(vertices, p.plot.width, p.plot.depth)) throw new Error('Polígono del terreno inválido: revisa cruces, vértices y dimensiones.')
+    p.plot.vertices = vertices
+  }
+  if (raw.siteFeatures !== undefined) p.siteFeatures = list(raw.siteFeatures, 200).map(value => { const s = object(value); return { id: str(s.id), kind: enumeration(s.kind, ['courtyard', 'parking', 'landscape', 'stair'] as const), name: str(s.name), x: num(s.x), y: num(s.y), width: num(s.width), depth: num(s.depth), level: num(s.level) } })
   if (raw.referenceImage !== undefined) {
     const image = object(raw.referenceImage), dataUrl = str(image.dataUrl, 4 * 1024 * 1024)
     const match = dataUrl.match(/^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/]+={0,2})$/)
@@ -358,7 +437,7 @@ export function parseProject(value: unknown): Project {
     p.referenceImage = ref
   }
   if (p.plot.width < 1 || p.plot.depth < 1 || p.plot.width > 1000 || p.plot.depth > 1000) throw new Error('Terreno fuera del intervalo de 1–1000 metros.')
-  const ids = [...rooms, ...furniture, ...rooms.flatMap(r => [...r.doors, ...r.windows])].map(x => x.id)
+  const ids = [...rooms, ...furniture, ...rooms.flatMap(r => [...r.doors, ...r.windows]), ...(p.siteFeatures ?? [])].map(x => x.id)
   if (new Set(ids).size !== ids.length || ids.some(id => !id.trim())) throw new Error('Identificadores de elementos vacíos o duplicados.')
   return p
 }
