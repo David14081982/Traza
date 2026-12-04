@@ -5,6 +5,7 @@ import { type Project } from './engine'
 import {buildArchitecturalModel,disposeModel,createWalkability} from './model3d'
 
 import {buildTour} from './tour'
+import {loadStudioEnvironment} from './environment3d'
 
 const ImageEnhancementPanel=lazy(()=>import('./ImageEnhancementPanel'))
 interface Props { project: Project; selectedId?: string; onSelect?: (id: string) => void }
@@ -80,6 +81,7 @@ export default function Scene3D({ project, selectedId, onSelect }: Props) {
     let observer: ResizeObserver | undefined
     let frame = 0
     let destroyed = false
+    let disposeEnvironment:(()=>void)|undefined
     let recorder:MediaRecorder|undefined,recordingTimer:ReturnType<typeof setTimeout>|undefined,startupTimer:ReturnType<typeof setTimeout>|undefined;let stream:MediaStream|undefined,recordingCanvas:HTMLCanvasElement|undefined,recordingContext:CanvasRenderingContext2D|null=null;
     const download=(blob:Blob,ext:string)=>{const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=`traza-${project.id}.${ext}`;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
     const scene = new THREE.Scene()
@@ -96,6 +98,7 @@ export default function Scene3D({ project, selectedId, onSelect }: Props) {
       if (controls && viewMode === 'orbit') view.current = { projectId: project.id, levelsKey, position: camera.position.clone(), target: controls.target.clone() }
       walkAction.current = () => {}
       controls?.dispose()
+      disposeEnvironment?.()
       disposeModel(scene)
       renderer?.dispose()
       renderer?.forceContextLoss()
@@ -104,7 +107,7 @@ export default function Scene3D({ project, selectedId, onSelect }: Props) {
     }
     try {
       renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'low-power' })
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, quality==='detail'?2:1.25))
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, quality==='detail'?(window.innerWidth<700?1.5:2):1.25))
       renderer.outputColorSpace = THREE.SRGBColorSpace
       renderer.toneMapping=THREE.ACESFilmicToneMapping
       renderer.toneMappingExposure=1.15
@@ -145,11 +148,16 @@ export default function Scene3D({ project, selectedId, onSelect }: Props) {
       }
       if (walkReady) camera.lookAt(controls.target)
       else controls.update()
-      scene.add(new THREE.HemisphereLight('#fffdf2', '#6c706d', 2.2))
+      const ambient=new THREE.HemisphereLight('#fffdf2', '#6c706d', 2.2)
+      scene.add(ambient)
+      renderer.domElement.dataset.environment='local'
+      if(quality==='detail')disposeEnvironment=loadStudioEnvironment(renderer,scene,()=>{if(destroyed||!renderer)return;ambient.intensity=.6;sun.intensity=1.8;renderer.toneMappingExposure=.95;renderer.domElement.dataset.environment='hdri';dirty.current=true;})
       const sun = new THREE.DirectionalLight('#ffffff', 2.7)
-      sun.position.set(span, span * 1.8, span * .5)
+      sun.target.position.set(project.plot.width/2,(lowest+highest)/2,project.plot.depth/2)
+      sun.position.copy(sun.target.position).add(new THREE.Vector3(span*.6,span*1.8,span*.5))
       sun.castShadow=quality==='detail';sun.shadow.mapSize.set(window.innerWidth<700?1024:2048,window.innerWidth<700?1024:2048);sun.shadow.camera.left=-span;sun.shadow.camera.right=span;sun.shadow.camera.top=span;sun.shadow.camera.bottom=-span;sun.shadow.camera.far=span*6+highest;sun.shadow.bias=-.0005;sun.shadow.normalBias=.02
       scene.add(sun)
+      scene.add(sun.target)
       scene.add(buildArchitecturalModel(project,{roofs,textures:quality==='detail'}))
       const grid=new THREE.GridHelper(span,Math.min(100,Math.max(4,Math.ceil(span))),'#aeb6a5','#c9cebd');grid.position.set(project.plot.width/2,-.03,project.plot.depth/2);scene.add(grid)
       walkAction.current=(action)=>{if(viewMode!=='walk'||!walkReady)return;const direction=new THREE.Vector3();camera.getWorldDirection(direction);direction.y=0;direction.normalize();if(action==='left'||action==='right'){direction.applyAxisAngle(new THREE.Vector3(0,1,0),action==='left'?.18:-.18);camera.lookAt(camera.position.clone().add(direction));}else{const step=direction.clone().multiplyScalar(action==='back'?-.18:.18);const next=camera.position.clone().add(step);if(walkable(next.x,next.z,next.y)){camera.position.copy(next);camera.lookAt(next.clone().add(direction.normalize()));}}dirty.current=true;}

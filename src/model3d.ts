@@ -19,8 +19,8 @@ function texture(kind:Surface){
 
 export function buildArchitecturalModel(project:Project,{roofs=false,textures=true}:{roofs?:boolean;textures?:boolean}={}){
  const group=new THREE.Group();group.name=project.name;group.userData={projectId:project.id,units:'meters'};
- const maps=new Map<Surface,THREE.Texture>();
- const material=(color:string,surface?:Surface)=>{let map:THREE.Texture|undefined;if(textures&&surface){if(!maps.has(surface))maps.set(surface,texture(surface));map=maps.get(surface);}return new THREE.MeshStandardMaterial({color,...(map?{map}:{}),roughness:surface==='wood'?.7:.92,metalness:0});};
+ const maps=new Map<Surface,THREE.Texture>(),relief=new Map<Surface,THREE.Texture>();
+ const material=(color:string,surface?:Surface)=>{let map:THREE.Texture|undefined,bumpMap:THREE.Texture|undefined;if(textures&&surface){if(!maps.has(surface)){const albedo=texture(surface);maps.set(surface,albedo);const height=albedo.clone();height.colorSpace=THREE.NoColorSpace;height.needsUpdate=true;relief.set(surface,height);}map=maps.get(surface);bumpMap=relief.get(surface);}return new THREE.MeshStandardMaterial({color,...(map?{map,bumpMap,bumpScale:surface==='brick'?.018:surface==='plaster'?.002:.006}:{}),roughness:surface==='wood'?.55:surface==='floor'?.65:.92,metalness:0});};
  const box=(parent:THREE.Object3D,w:number,h:number,d:number,x:number,y:number,z:number,color:string,id?:string,surface?:Surface)=>{
   if(![w,h,d,x,y,z].every(Number.isFinite)||Math.min(w,h,d)<=0)return;
   const mesh=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),material(color,surface));mesh.position.set(x,y,z);mesh.castShadow=true;mesh.receiveShadow=true;
@@ -47,7 +47,7 @@ export function buildArchitecturalModel(project:Project,{roofs=false,textures=tr
  const windowPane=(a:Point,b:Point,o:{sill:number;height:number;width:number},e:number,id:string)=>{
   const g=new THREE.Group();g.position.set((a.x+b.x)/2,e,(a.y+b.y)/2);g.rotation.y=-Math.atan2(b.y-a.y,b.x-a.x);group.add(g);
   const pane=box(g,o.width,o.height,.025,0,o.sill+o.height/2,0,'#a9ced5',id);
-  if(pane){(pane.material as THREE.MeshStandardMaterial).transparent=true;(pane.material as THREE.MeshStandardMaterial).opacity=.28;pane.castShadow=false;}
+  if(pane){const glass=pane.material as THREE.MeshStandardMaterial;glass.transparent=true;glass.opacity=.28;glass.roughness=.12;glass.envMapIntensity=1.4;pane.castShadow=false;}
   for(const sign of [-1,1])box(g,.035,o.height,.07,sign*(o.width/2-.017),o.sill+o.height/2,0,'#6c7470',id);
   for(const h of [o.sill+.02,o.sill+o.height-.02])box(g,o.width,.04,.07,0,h,0,'#6c7470',id);
  };
@@ -83,7 +83,7 @@ export function buildArchitecturalModel(project:Project,{roofs=false,textures=tr
  return group;
 }
 
-export function disposeModel(root:THREE.Object3D){const materials=new Set<THREE.Material>(),textures=new Set<THREE.Texture>();root.traverse(o=>{if(o instanceof THREE.Mesh||o instanceof THREE.LineSegments){o.geometry.dispose();for(const m of Array.isArray(o.material)?o.material:[o.material])materials.add(m);}});for(const m of materials){if(m instanceof THREE.MeshStandardMaterial&&m.map)textures.add(m.map);m.dispose();}for(const t of textures)t.dispose();}
+export function disposeModel(root:THREE.Object3D){const materials=new Set<THREE.Material>(),textures=new Set<THREE.Texture>();root.traverse(o=>{if(o instanceof THREE.Mesh||o instanceof THREE.LineSegments){o.geometry.dispose();for(const m of Array.isArray(o.material)?o.material:[o.material])materials.add(m);}});for(const m of materials){if(m instanceof THREE.MeshStandardMaterial)for(const t of [m.map,m.bumpMap,m.roughnessMap,m.normalMap])if(t)textures.add(t);m.dispose();}for(const t of textures)t.dispose();}
 
 /** Compile geometry once for repeated collision queries (tour and walking). */
 export function createWalkability(project:Project){
