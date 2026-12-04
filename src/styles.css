@@ -6,3 +6,5 @@
 .mobile-history{display:none}@media(max-width:700px){.mobile-history{display:flex;gap:0}.mobile-history button{min-width:48px}}
 
 @media(max-width:700px){.toolrail button{min-width:60px}.mobile-history button{min-width:60px}}
+
+.status.review{color:#7a4d00;background:#fcf1dc}

@@ -8,6 +8,7 @@ interface Props { project: Project; selectedId?: string; onSelect?: (id: string)
 export default function Scene3D({ project, selectedId, onSelect }: Props) {
   const host = useRef<HTMLDivElement>(null)
   const sceneRef = useRef<THREE.Scene | null>(null)
+  const dirty = useRef(true)
   const selection = useRef(selectedId)
   const select = useRef(onSelect)
   const view = useRef<{ projectId: string; position: THREE.Vector3; target: THREE.Vector3 } | null>(null)
@@ -17,6 +18,7 @@ export default function Scene3D({ project, selectedId, onSelect }: Props) {
   selection.current = selectedId
 
   useEffect(() => {
+    dirty.current = true
     sceneRef.current?.traverse(object => {
       if (object instanceof THREE.Mesh && object.material instanceof THREE.MeshStandardMaterial && object.userData.selectable) object.material.emissive.set(object.userData.id === selectedId ? '#615438' : '#000000')
     })
@@ -102,6 +104,7 @@ export default function Scene3D({ project, selectedId, onSelect }: Props) {
         if (object) object.rotation.y = -furniture.rotation * Math.PI / 180
       }
       const resize = () => {
+        dirty.current = true
         if (!renderer || destroyed) return
         const width = Math.max(1, element.clientWidth), height = Math.max(1, element.clientHeight)
         renderer.setSize(width, height, false)
@@ -126,7 +129,7 @@ export default function Scene3D({ project, selectedId, onSelect }: Props) {
       renderer.domElement.addEventListener('pointerdown', down)
       renderer.domElement.addEventListener('pointerup', up)
       renderer.domElement.addEventListener('webglcontextlost', lost)
-      const animate = () => { if (destroyed) return; if (!document.hidden) { controls!.update(); renderer!.render(scene, camera) }; frame = requestAnimationFrame(animate) }
+      const animate = () => { if (destroyed) return; if (!document.hidden) { const changed = controls!.update(); if (changed || dirty.current) { renderer!.render(scene, camera); dirty.current = false } }; frame = requestAnimationFrame(animate) }
       animate()
       return () => {
         renderer?.domElement.removeEventListener('pointerdown', down)

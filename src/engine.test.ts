@@ -97,4 +97,53 @@ describe('architectural model', () => {
     p.furniture[1].x = 8
     expect(validateProject(p).some(i => i.message.includes('colisión entre mobiliario'))).toBe(false)
   })
+  it('distinguishes room axis bounds from physical wall bounds without moving the reference layout', () => {
+    const p = createProject(input)
+    expect(p.rooms).toHaveLength(19)
+    expect(p.rooms[0].x).toBe(0)
+    const issues = validateProject(p)
+    expect(issues.some(i => i.severity === 'warning' && i.message.includes('espesor físico'))).toBe(true)
+    expect(issues.some(i => i.severity === 'info' && i.message.includes('medidas interiores libres'))).toBe(true)
+    const inset = blankProject(input)
+    inset.rooms = [defaultRoom(.06, .06)]
+    expect(validateProject(inset).some(i => i.message.includes('espesor físico'))).toBe(false)
+  })
+  it.each([{ offset: -1 }, { offset: 3 }, { width: 0 }, { height: 4 }, { sill: 1 }, { width: Number.NaN }])('never treats an invalid exterior door as an accessible exit: %j', invalid => {
+    const p = blankProject(input), r = defaultRoom(1, 1)
+    r.doors[0] = { ...r.doors[0], ...invalid }
+    p.rooms = [r]
+    const issues = validateProject(p)
+    expect(issues.some(i => i.message.includes('apertura fuera'))).toBe(true)
+    expect(issues.some(i => i.roomId === r.id && i.message.includes('sin conexión'))).toBe(true)
+  })
+  it('does not connect a valid door to an invalid neighboring opening', () => {
+    const p = blankProject(input), a = defaultRoom(1, 1), b = defaultRoom(4, 1)
+    a.doors = [{ id: 'inner-a', wall: 'east', offset: 1, width: 1, height: 2, sill: 0 }]
+    b.doors.push({ id: 'inner-b', wall: 'west', offset: 1, width: 1, height: 4, sill: 0 })
+    p.rooms = [a, b]
+    expect(validateProject(p).some(i => i.roomId === a.id && i.message.includes('sin conexión'))).toBe(true)
+    expect(validateProject(p).some(i => i.roomId === b.id && i.message.includes('sin conexión'))).toBe(false)
+  })
+  it('warns when a neighboring solid blocks a window and clears when the full opening aligns', () => {
+    const p = blankProject(input), a = defaultRoom(1, 1), b = defaultRoom(4, 1)
+    a.windows = [{ id: 'window-a', wall: 'east', offset: 1, width: 1, height: 1, sill: 1 }]
+    b.windows = []
+    p.rooms = [a, b]
+    expect(validateProject(p).some(i => i.roomId === a.id && i.message.includes('ventana está bloqueada'))).toBe(true)
+    b.windows = [{ ...a.windows[0], id: 'window-b', wall: 'west', height: .5 }]
+    expect(validateProject(p).some(i => i.roomId === a.id && i.message.includes('ventana está bloqueada'))).toBe(true)
+    b.windows[0].height = 1
+    expect(validateProject(p).some(i => i.roomId === a.id && i.message.includes('ventana está bloqueada'))).toBe(false)
+  })
+  it('keeps reference geometry and validation bounded during repeated edits', () => {
+    const p = createProject(input)
+    const started = performance.now()
+    for (let i = 0; i < 20; i++) {
+      const segments = getWallSegments(p)
+      expect(segments.length).toBeGreaterThan(50)
+      expect(segments.length).toBeLessThan(1000)
+      expect(validateProject(p).filter(issue => issue.severity === 'error')).toEqual([])
+    }
+    expect(performance.now() - started).toBeLessThan(5000)
+  })
 })

@@ -8,6 +8,7 @@ export interface Issue { id: string; severity: 'error' | 'warning' | 'info'; mes
 export interface WallSegment { id: string; roomId: string; x1: number; y1: number; x2: number; y2: number; bottom: number; height: number; level: number; thickness: number; color: string }
 export interface ProjectInput { name: string; category: string; width: number; depth: number; description: string }
 const EPS = 0.001
+const WALL_THICKNESS = .12
 const near = (a: number, b: number) => Math.abs(a - b) < EPS
 export const uid = () => globalThis.crypto?.randomUUID?.() ?? `traza-${Date.now()}-${Math.random().toString(36).slice(2)}`
 export const defaultRoom = (x = 0, y = 0, level = 0): Room => ({ id: uid(), name: 'Habitación', x, y, width: 3, depth: 3, height: 2.8, level, color: '#b4c8bd', doors: [{ id: uid(), wall: 'south', offset: 1, width: .9, height: 2.1, sill: 0 }], windows: [{ id: uid(), wall: 'north', offset: 1, width: 1, height: 1.1, sill: 1 }] })
@@ -82,6 +83,10 @@ type Boundary = { room: Room; wall: Wall; axis: 'x' | 'y'; coordinate: number; s
 function boundaries(r: Room): Boundary[] {
   return [{ room: r, wall: 'north', axis: 'x', coordinate: r.y, start: r.x, end: r.x + r.width }, { room: r, wall: 'south', axis: 'x', coordinate: r.y + r.depth, start: r.x, end: r.x + r.width }, { room: r, wall: 'west', axis: 'y', coordinate: r.x, start: r.y, end: r.y + r.depth }, { room: r, wall: 'east', axis: 'y', coordinate: r.x + r.width, start: r.y, end: r.y + r.depth }]
 }
+function validOpening(room: Room, o: Opening, door: boolean): boolean {
+  const length = o.wall === 'north' || o.wall === 'south' ? room.width : room.depth
+  return ['north', 'south', 'east', 'west'].includes(o.wall) && [o.offset, o.width, o.height, o.sill, length, room.height].every(Number.isFinite) && o.offset >= 0 && o.width > 0 && o.height > 0 && o.sill >= 0 && o.offset + o.width <= length + EPS && o.sill + o.height <= room.height + EPS && (!door || near(o.sill, 0))
+}
 /** Shared wall geometry for SVG and WebGL. Window/door voids have no solid boxes. Heights are relative to the named level. */
 export function getWallSegments(p: Project): WallSegment[] {
   const groups = new Map<string, Boundary[]>()
@@ -112,7 +117,7 @@ export function getWallSegments(p: Project): WallSegment[] {
       const z = (zz[j] + zz[j + 1]) / 2
       const solid = active.find(b => z < b.room.height && ![...b.room.doors, ...b.room.windows].some(o => o.wall === b.wall && mid > b.start + o.offset && mid < b.start + o.offset + o.width && z > o.sill && z < o.sill + o.height))
       if (!solid || xx[i + 1] - xx[i] < EPS || zz[j + 1] - zz[j] < EPS) continue
-      result.push({ id: `${key}:${i}:${j}`, roomId: solid.room.id, x1: solid.axis === 'x' ? xx[i] : solid.coordinate, y1: solid.axis === 'x' ? solid.coordinate : xx[i], x2: solid.axis === 'x' ? xx[i + 1] : solid.coordinate, y2: solid.axis === 'x' ? solid.coordinate : xx[i + 1], bottom: zz[j], height: zz[j + 1] - zz[j], level: solid.room.level, thickness: .12, color: solid.room.color })
+      result.push({ id: `${key}:${i}:${j}`, roomId: solid.room.id, x1: solid.axis === 'x' ? xx[i] : solid.coordinate, y1: solid.axis === 'x' ? solid.coordinate : xx[i], x2: solid.axis === 'x' ? xx[i + 1] : solid.coordinate, y2: solid.axis === 'x' ? solid.coordinate : xx[i + 1], bottom: zz[j], height: zz[j + 1] - zz[j], level: solid.room.level, thickness: WALL_THICKNESS, color: solid.room.color })
       }
     }
   }
@@ -128,6 +133,7 @@ export function validateProject(p: Project): Issue[] {
   const graph = new Map<string, Set<string>>(p.rooms.map(r => [r.id, new Set()]))
   const accessible = new Set<string>()
   const levelIds = new Set(p.levels.map(l => l.id))
+  const wallSegments = getWallSegments(p)
   const exteriorMaps = new Map<number, { xs: number[]; ys: number[]; columns: number; reached: Uint8Array }>()
   const connectsOutside = (room: Room, door: Opening): boolean => {
     if (![p.plot.width, p.plot.depth].every(n => Number.isFinite(n) && n > 0)) return false
@@ -167,25 +173,38 @@ export function validateProject(p: Project): Issue[] {
     if (![r.x, r.y, r.width, r.depth, r.height].every(Number.isFinite) || r.width <= 0 || r.depth <= 0 || r.height <= 0) { add('error', `${r.name}: dimensiones inválidas.`, r.id); continue }
     if (!levelIds.has(r.level)) add('error', `${r.name}: el nivel no existe.`, r.id)
     if (r.x < -EPS || r.y < -EPS || r.x + r.width > p.plot.width + EPS || r.y + r.depth > p.plot.depth + EPS) add('error', `${r.name}: está fuera del terreno.`, r.id)
+    else if (r.x - WALL_THICKNESS / 2 < -EPS || r.y - WALL_THICKNESS / 2 < -EPS || r.x + r.width + WALL_THICKNESS / 2 > p.plot.width + EPS || r.y + r.depth + WALL_THICKNESS / 2 > p.plot.depth + EPS) add('warning', `${r.name}: el espesor físico del muro sale del terreno. Las medidas se toman entre ejes; el muro de 0.12 m se extiende 0.06 m a cada lado. Ajusta su posición o dimensión.`, r.id)
     if (!r.doors.length) add('warning', `${r.name}: no tiene puertas.`, r.id)
     if (!r.windows.length && !/acceso|pasillo|circulaci/i.test(r.name)) add('warning', `${r.name}: no tiene ventanas; revisar ventilación.`, r.id)
     const all = [...r.doors, ...r.windows]
     for (const o of all) {
-      const wallLength = o.wall === 'north' || o.wall === 'south' ? r.width : r.depth
-      if (![o.offset, o.width, o.height, o.sill].every(Number.isFinite) || o.offset < 0 || o.width <= 0 || o.height <= 0 || o.sill < 0 || o.offset + o.width > wallLength + EPS || o.sill + o.height > r.height + EPS || (r.doors.includes(o) && !near(o.sill, 0))) add('error', `${r.name}: apertura fuera del muro o con dimensiones inválidas.`, r.id)
+      if (!validOpening(r, o, r.doors.includes(o))) add('error', `${r.name}: apertura fuera del muro o con dimensiones inválidas.`, r.id)
     }
     for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) if (all[i].wall === all[j].wall && Math.min(all[i].offset + all[i].width, all[j].offset + all[j].width) - Math.max(all[i].offset, all[j].offset) > EPS && Math.min(all[i].sill + all[i].height, all[j].sill + all[j].height) - Math.max(all[i].sill, all[j].sill) > EPS) add('error', `${r.name}: aperturas superpuestas.`, r.id)
     for (const door of r.doors) {
+      if (!validOpening(r, door, true)) continue
       const b = boundaries(r).find(b => b.wall === door.wall)!
       const a = b.start + door.offset, end = a + door.width
       const neighbors = p.rooms.filter(other => other.id !== r.id && other.level === r.level).flatMap(other => boundaries(other)).filter(ob => ob.axis === b.axis && near(ob.coordinate, b.coordinate) && ob.wall !== b.wall && Math.min(ob.end, end) - Math.max(ob.start, a) > EPS)
       if (!neighbors.length) { if (connectsOutside(r, door)) accessible.add(r.id); continue }
       let matched = false
-      for (const nb of neighbors) for (const otherDoor of nb.room.doors.filter(d => d.wall === nb.wall)) {
+      for (const nb of neighbors) for (const otherDoor of nb.room.doors.filter(d => d.wall === nb.wall && validOpening(nb.room, d, true))) {
         const overlap = Math.min(end, nb.start + otherDoor.offset + otherDoor.width) - Math.max(a, nb.start + otherDoor.offset)
         if (overlap >= Math.min(door.width, otherDoor.width) - EPS && overlap > EPS) { graph.get(r.id)?.add(nb.room.id); matched = true }
       }
       if (!matched) add('error', `${r.name}: una puerta da contra el muro de otro espacio; alinea ambas aperturas.`, r.id)
+    }
+    for (const window of r.windows) {
+      if (!validOpening(r, window, false)) continue
+      const b = boundaries(r).find(b => b.wall === window.wall)!
+      const start = b.start + window.offset, end = start + window.width
+      const blocked = wallSegments.some(segment => {
+        if (segment.level !== r.level || Math.min(segment.bottom + segment.height, window.sill + window.height) - Math.max(segment.bottom, window.sill) <= EPS) return false
+        const sameWall = b.axis === 'x' ? near(segment.y1, b.coordinate) && near(segment.y2, b.coordinate) : near(segment.x1, b.coordinate) && near(segment.x2, b.coordinate)
+        const s = b.axis === 'x' ? segment.x1 : segment.y1, e = b.axis === 'x' ? segment.x2 : segment.y2
+        return sameWall && Math.min(e, end) - Math.max(s, start) > EPS
+      })
+      if (blocked) add('warning', `${r.name}: una ventana está bloqueada total o parcialmente por el muro contiguo. Alinea las aperturas; no se puede contar como ventilación libre.`, r.id)
     }
   }
   for (let i = 0; i < p.rooms.length; i++) for (let j = i + 1; j < p.rooms.length; j++) {
@@ -220,6 +239,7 @@ export function validateProject(p: Project): Issue[] {
     if (!separated) add('warning', `${a.name} y ${b.name}: colisión entre mobiliario.`)
   }
   add('info', 'Comprobación geométrica preliminar. La conectividad comprueba puertas y salida a espacio libre del terreno; anchos de circulación, recorridos entre niveles y normativa requieren revisión profesional.')
+  add('info', 'Convención dimensional: habitaciones y áreas se miden entre ejes de muros, no como medidas interiores libres. Los muros tienen 0.12 m de espesor centrado en sus ejes; el espacio útil y el ancho libre de paso son menores.')
   return issues
 }
 

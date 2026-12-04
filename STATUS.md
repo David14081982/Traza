@@ -4,7 +4,7 @@ Actualizado: 2026-12-03. Aplicación independiente en `traza-app`; `../Traza-pro
 
 ## Ejecución
 
-Requiere Node 24. En PowerShell: `npm.cmd install`, `npm.cmd run dev`. URL: http://localhost:5173. Servidor opcional: `npm.cmd run server` (127.0.0.1:8787). Compilación: `npm.cmd run build`; producción local: `npm.cmd run preview` (4173). La PWA/offline se verifica sobre producción, no Vite dev. No hay despliegue remoto.
+Requiere Node 24. En PowerShell: `npm.cmd install`, `npm.cmd run dev`. URL desarrollo: http://localhost:5173. Entrega de producción local actualmente disponible: http://localhost:4173; misma red: http://192.168.1.76:4173 (sujeto al firewall). Servidor opcional: `npm.cmd run server` (127.0.0.1:8787). Compilación: `npm.cmd run build`; producción local: `npm.cmd run preview`. La PWA/offline se verifica sobre producción, no Vite dev. No hay despliegue remoto.
 
 ## Funcional comprobado
 
@@ -19,11 +19,15 @@ Requiere Node 24. En PowerShell: `npm.cmd install`, `npm.cmd run dev`. URL: http
 ## Validación ejecutada
 
 - TypeScript y compilación Vite/PWA aprobados.
-- 10 pruebas del motor (`npm.cmd test`).
+- 20 pruebas del motor (`npm.cmd test`), incluyendo aperturas inválidas, ventanas bloqueadas, conectividad y espesor físico de muros. Caso de 19 espacios: 20 ciclos de validación y generación geométrica en 176 ms en esta computadora; no es una medición en teléfono físico.
 - 12 pruebas del servidor (`node --test server/server.test.mjs`), con proveedores sustituidos en pruebas; ninguna llamada pagada.
 - 4 E2E Edge desktop1440×900 / móvil390×844: creación, edición, undo/redo, WebGL/cubiertas, validación, JSON y persistencia tras recarga. Sin errores JS ni overflow. No carga Three al explorar.
 - Capturas reales en `test-results/` (no versionadas). Comparación visual contra tokens, composición y recursos del original.
-- Pendiente de este bloque final: PWA offline, revisión de dependencias y nuevo pase tras ajustes móviles.
+- Segundo pase E2E: 4/4 aprobados tras correcciones móviles y renderizado bajo demanda. Three.js no reconstruye la escena al cambiar panel/selección y deja de dibujar cuando no hay cambios.
+- PWA de producción final: 3/3 pruebas aprobadas, con manifest/iconos, service worker, carga diferida de 3D incluso en caché, recarga offline, edición/guardado/3D/JSON sin internet, favoritos, comparación, límite Gratis e importación. Terreno 3×6 con solicitud de departamentos 4×7: rechazo explícito y cero proyectos guardados. Offline 3D requiere haber abierto esa vista con conexión primero.
+- Total: 39 pruebas aprobadas (20 motor, 12 servidor, 4 E2E escritorio/móvil y 3 PWA). Compilación TypeScript/Vite/PWA y `git diff --check` aprobados. API local comprobada HTTP 200 y todos los proveedores externos reportados como desactivados.
+- `npm audit`: cero vulnerabilidades. Retiradas dependencias sin uso y corregida cadena de herramientas Workbox mediante versiones verificadas de glob/minimatch.
+- Comparación SHA-256 con ZIP original: 223 archivos idénticos, ninguno modificado. Tres archivos `com1.py`, `com2.py`, `com3.py` no pudieron leerse por restricciones/nombres reservados de Windows; no se intentó modificarlos. ZIP original intacto.
 
 ## Integraciones preparadas, no verificadas externamente
 
@@ -45,4 +49,6 @@ Requiere Node 24. En PowerShell: `npm.cmd install`, `npm.cmd run dev`. URL: http
 
 React/Vite/Three.js/lucide/idb: licencias permisivas; Three.js MIT https://threejs.org/license/. Se evaluó Konva MIT https://github.com/konvajs/konva y se eligió SVG nativo para editor rectangular accesible y menor carga. Manrope OFL. Licencias de paquetes en node_modules. Recursos del prototipo se conservan tal como fueron aportados; titularidad externa no verificada.
 
-No modificar prototipo ni otros proyectos. Mantener este único documento de estado; continuar por pruebas PWA y los pendientes anteriores. No activar proveedores de pago sin autorización.
+Primer commit: `2a38ee8` (`feat: add editable local architecture app`). Segundo bloque: `fix: harden geometry and verify offline PWA`. Se añadieron advertencias visibles de revisión sin presentar geometría con advertencias como aprobada, límite Gratis atómico en IndexedDB, bloqueo de doble creación y rechazo de propuestas vacías.
+
+No modificar prototipo ni otros proyectos. Mantener este único documento de estado. No activar proveedores de pago sin autorización. La prueba PWA se ejecuta con `npm.cmd run test:e2e -- --config playwright.pwa.config.ts`; sus capturas quedan en `artifacts/pwa-tests`.
