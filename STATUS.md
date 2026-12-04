@@ -24,7 +24,7 @@ Pruebas alojadas reales aprobadas: dos cuentas temporales autenticadas sin envia
 
 Registro por correo habilitado y confirmación obligatoria; SMTP personalizado ausente. No se desactivó confirmación ni se enviaron correos. Para registro/recuperación públicos faltan host, puerto, usuario, contraseña SMTP y correo remitente autorizado. El SMTP predeterminado limita envíos a direcciones del equipo; fuente: https://supabase.com/docs/guides/auth/auth-smtp. No se habilitaron gastos ni un despliegue público. No se asignaron administradores a usuarios existentes.
 
-Ajuste visual verificado: correos largos se parten sin comprimir el botón Salir en móvil; texto de nube explica la copia automática opcional; panel comercial distingue modo desactivado de falta de conexión. Repetida prueba de escritorio/móvil sobre distribución con habitaciones, edición y autoguardado alojado. TypeScript/build/PWA final correctos: 145 recursos / 2931.42 KiB. Credenciales y artefactos siguen excluidos de Git.
+Ajuste visual verificado: correos largos se parten sin comprimir el botón Salir en móvil; texto de nube explica la copia automática opcional; panel comercial distingue modo desactivado de falta de conexión. Repetida prueba de escritorio/móvil sobre distribución con habitaciones, edición y autoguardado alojado. TypeScript/build/PWA final correctos: 145 recursos / 2931.44 KiB. Credenciales y artefactos siguen excluidos de Git.
 
 ## Ejecución y acceso
 
