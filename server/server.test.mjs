@@ -2,7 +2,26 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import { createServer, configuration, CATALOG, validateRequirements } from './index.mjs';
-import { validateRecognition } from './recognition-schema.mjs';
+import { prepareRecognition, validateRecognition } from './recognition-schema.mjs';
+
+test('unreadable dimensions remain uncertain without fabricating scale or changing geometry', () => {
+  const dimension = { id: 'd1', roomId: null, axis: 'reference', start: { x: .1, y: .2 }, end: { x: .8, y: .2 }, valueM: null, source: 'written', label: 'ilegible', confidence: .95 };
+  const input = { coordinateSystem: 'normalized-image', rooms: [], walls: [], openings: [], dimensions: [dimension], annotations: [], warnings: [] };
+  const output = prepareRecognition(input);
+  assert.equal(output.dimensions[0].source, 'missing');
+  assert.equal(output.dimensions[0].valueM, null);
+  assert.ok(output.dimensions[0].confidence < .85);
+  assert.equal(input.dimensions[0].source, 'written');
+  assert.equal(output.warnings.length, 1);
+  const collapsed = { ...dimension, end: dimension.start };
+  const uncertain = prepareRecognition({ ...input, dimensions: [collapsed] });
+  assert.equal(uncertain.dimensions.length, 0);
+  assert.match(uncertain.annotations[0].text, /ilegible/);
+  assert.throws(() => prepareRecognition({ ...input, dimensions: [{ ...collapsed, valueM: 3 }] }), /longitud/);
+  assert.throws(() => prepareRecognition({ ...input, walls: [{ id: 'w', roomId: null, start: dimension.start, end: dimension.start, confidence: 1 }] }), /longitud/);
+  const legible = { ...dimension, valueM: 1, label: '1 m' };
+  assert.deepEqual(prepareRecognition({ ...input, dimensions: [legible] }).dimensions, [legible]);
+});
 
 const enabledEnv = { APP_ORIGIN: 'http://localhost:5173', SUPABASE_URL: 'https://example.supabase.co', SUPABASE_ANON_KEY: 'public', ENABLE_PAID_AI: 'true', OPENAI_API_KEY: 'private', OPENAI_MODEL: 'explicit-model', OPENAI_INPUT_USD_PER_1M: '1', OPENAI_OUTPUT_USD_PER_1M: '1', OPENAI_MODEL_MAX_INPUT_TOKENS: '128000', OPENAI_MAX_COST_USD: '1' };
 const requirements = { lot: { width: 14, depth: 18 }, rooms: [{ name: 'Departamento', width: 4, depth: 7, count: 6, dimensionsConfirmed: true }], notes: ['Requiere validación geométrica.'], missingMeasurements: [] };
@@ -55,7 +74,8 @@ test('AI requires a valid bearer session', async () => {
 });
 test('structured AI request uses server key, no storage, validated output', async () => {
   const calls = [];
-  await withServer({ env: enabledEnv, fetchImpl: async (url, options) => {
+  assert.throws(()=>configuration({...enabledEnv,OPENAI_REASONING_EFFORT:'unbounded'}),/OPENAI_REASONING_EFFORT/);
+  await withServer({ env: {...enabledEnv,OPENAI_REASONING_EFFORT:'medium'}, fetchImpl: async (url, options) => {
     calls.push({ url, options });
     if (url.includes('/auth/')) return json({ id: 'user-1' });
     return json({ status: 'completed', output: [{ content: [{ type: 'output_text', text: JSON.stringify(requirements) }] }] });
@@ -66,6 +86,7 @@ test('structured AI request uses server key, no storage, validated output', asyn
     assert.equal(result.geometryValidated, false); assert.deepEqual(result.requirements, requirements);
     const request = JSON.parse(calls[1].options.body);
     assert.equal(request.store, false); assert.equal(request.text.format.strict, true);
+    assert.deepEqual(request.reasoning,{effort:'medium'});
     assert.equal(calls[1].options.headers.Authorization, 'Bearer private');
     assert.equal(JSON.stringify(result).includes('private'), false);
   });

@@ -7,3 +7,4 @@ export type SketchRecognition = { coordinateSystem: 'normalized-image'; rooms: R
 export const RECOGNITION_SCHEMA: Record<string, unknown>;
 export const RECOGNITION_INSTRUCTIONS: string;
 export function validateRecognition(value: unknown): SketchRecognition;
+export function prepareRecognition(value: unknown): SketchRecognition;

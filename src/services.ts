@@ -147,7 +147,7 @@ export type Interpretation = { requirements: ArchitecturalRequirements; source: 
 export type SketchInterpretation = { recognition: import('../server/recognition-schema.mjs').SketchRecognition; source: 'openai'; geometryValidated: false };
 async function api<T>(path: string, body?: unknown, diagnostic = false): Promise<T> {
   const session = await getSession().catch(error=>{if(!diagnostic)throw error;return null;});
-  const response = await fetch(path, { method: body === undefined ? 'GET' : 'POST', headers: { 'Content-Type': 'application/json', ...(session ? { Authorization: `Bearer ${session.access_token}` } : {}) }, ...(body === undefined ? {} : {body: JSON.stringify(body)}), signal: AbortSignal.timeout(path==='/api/image-enhancement'?120000:70000) });
+  const response = await fetch(path, { method: body === undefined ? 'GET' : 'POST', headers: { 'Content-Type': 'application/json', ...(session ? { Authorization: `Bearer ${session.access_token}` } : {}) }, ...(body === undefined ? {} : {body: JSON.stringify(body)}), signal: AbortSignal.timeout(path==='/api/image-enhancement'?120000:['/api/sketch','/api/interpret'].includes(path)?115000:70000) });
   let result;
   try { result = await response.json(); } catch { throw new Error('El servidor de integraciones no está disponible.'); }
   if (!response.ok) throw new Error(result.error || 'No se pudo completar la operación.');

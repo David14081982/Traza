@@ -39,6 +39,7 @@ test('explicit polygon recognition fixture survives review, 2D, 3D and JSON with
   const errors: string[] = [];
   let interceptedRequests = 0;
   page.on('pageerror', error => errors.push(error.message));
+  await page.route('**/api/status', route => route.fulfill({ json: { sketch: true } }));
   await page.route('**/api/sketch', route => {
     interceptedRequests++;
     return route.fulfill({ json: { recognition, source: 'openai', geometryValidated: false } });
