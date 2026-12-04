@@ -134,7 +134,7 @@ export async function getSketchUrl(path: string) {
   if (error) throw error;
   return data.signedUrl;
 }
-export type ServiceStatus = { imageEnhancement?:{configured:boolean;enabled:boolean;credits:number;estimatedCostUsd:number|null}; auth: boolean; cloud: boolean; ai: boolean; sketch: boolean; stripeTest: boolean; billingFulfillment: boolean; credits: boolean; localOnly: boolean; configured?: {auth:boolean;ai:boolean;stripeTest:boolean;commercial:boolean;tariff:boolean;dailyBudget:boolean}; enabled?: {ai:boolean;stripeTest:boolean;commercial:boolean} };
+export type ServiceStatus = { freeAccess?:boolean; imageEnhancement?:{configured:boolean;enabled:boolean;credits:number;estimatedCostUsd:number|null}; auth: boolean; cloud: boolean; ai: boolean; sketch: boolean; stripeTest: boolean; billingFulfillment: boolean; credits: boolean; localOnly: boolean; configured?: {auth:boolean;ai:boolean;stripeTest:boolean;commercial:boolean;tariff:boolean;dailyBudget:boolean}; enabled?: {ai:boolean;stripeTest:boolean;commercial:boolean} };
 export async function getServiceStatus(): Promise<ServiceStatus> {
   try {
     const response = await fetch('/api/status', { signal: AbortSignal.timeout(3000) });

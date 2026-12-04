@@ -33,7 +33,7 @@ export function createImageEnhancement(config,commercial,fetchImpl) {
   const settings=config.imageEnhancement;
   if(!settings.enabled)throw fail(503,'La mejora de imagen está desactivada.');
   const fields=['imageDataUrl','sourceSignature','prompt','operationId','confirmCost'];
-  if(Object.keys(input).some(key=>!fields.includes(key))||input.confirmCost!==true)throw fail(400,'Confirma explícitamente el consumo de 15 créditos antes de generar.');
+  if(Object.keys(input).some(key=>!fields.includes(key))||input.confirmCost!==true)throw fail(400,'Confirma el envío de la captura y la generación de la imagen.');
   if(typeof input.sourceSignature!=='string'||!/^[a-f0-9]{64}$/.test(input.sourceSignature)||typeof input.operationId!=='string'||!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(input.operationId))throw fail(400,'La firma del proyecto o la operación no es válida.');
   if(typeof input.prompt!=='string'||input.prompt.trim().length<3||input.prompt.length>2000)throw fail(400,'Describe materiales e iluminación entre 3 y 2000 caracteres.');
   const dimensions=pngData(input.imageDataUrl);
@@ -53,7 +53,7 @@ export function createImageEnhancement(config,commercial,fetchImpl) {
    const result=await limitedJson(response),imageDataUrl=`data:image/png;base64,${result.data?.[0]?.b64_json||''}`;
    try {pngData(imageDataUrl,8*1024*1024);}catch{throw fail(502,'La imagen devuelta no es un PNG válido o supera el límite.');}
    if(!Array.isArray(result.data)||result.data.length!==1)throw fail(502,'El proveedor devolvió un resultado inesperado.');
-   const output={imageDataUrl,sourceSignature:input.sourceSignature,source:'openai',geometryModified:false,geometryVerified:false,credits:15,estimatedCostUsd:settings.maximumMicros/1000000};
+   const output={imageDataUrl,sourceSignature:input.sourceSignature,source:'openai',geometryModified:false,geometryVerified:false,credits:config.freeAccess?0:15,estimatedCostUsd:settings.maximumMicros/1000000};
    await commercial.rpc('settle_ai_budget',{...identity,p_estimated_micros:settings.maximumMicros,p_basis:'image edit: configured conservative all-inclusive estimate'});moneyHeld=false;
    const captured=await commercial.rpc('settle_credits',{...identity,p_capture:true,p_result:output});
    if(captured.status!=='captured')throw fail(409,'La reserva expiró antes de confirmar la imagen.');creditsHeld=false;

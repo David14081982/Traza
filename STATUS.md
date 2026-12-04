@@ -1,5 +1,17 @@
 # TRAZA — estado funcional
 
+## Estado vigente — acceso gratuito y OpenAI, 2026-12-04
+
+La última instrucción del usuario **excluye configurar Stripe** y mantiene TRAZA gratuita. Prevalece sobre referencias históricas a cuotas/pagos más abajo. `VITE_FREE_ACCESS=true` y `TRAZA_FREE_ACCESS=true`: proyectos locales sin cuota de suscripción, panel gratuito sin compras, checkout/cancelación/cambio de precios desactivados en servidor incluso si se activa accidentalmente el flag Stripe. Precios originales conservados. No publicar ni activar gastos sin autorización.
+
+`supabase/free-access.sql` aplicada exclusivamente al proyecto alojado identificado como TRAZA. Elimina cuotas de proyectos y consumo de créditos por usuario; conserva RLS, identidad/idempotencia de operaciones y presupuesto monetario global. El ajuste de acceso es privado y no editable por usuarios. Prueba alojada real con dos cuentas temporales: tres proyectos, edición/versiones, rechazo de revisión obsoleta, aislamiento entre propietarios/anónimos, denegación de escalada administrativa, fotos privadas y operación con cero créditos. Limpieza de cuentas/filas/fotos completada. Evidencia local: `artifacts/hosted-free-access-result.json`. No se llamaron proveedores IA en esta prueba.
+
+Usuario guardó clave OpenAI como `OpenAI`; normalizada a `OPENAI_API_KEY` sin exponer valor. GET oficial de modelos y acceso a `gpt-5.4-mini` respondieron correctamente. Configurados modelo, contexto máximo conservador 400000, tarifas USD 0.75/4.50 por millón de tokens de entrada/salida y techo por operación USD 0.40 según https://developers.openai.com/api/docs/models/gpt-5.4-mini. **No se ejecutó reconocimiento ni generación real**: `ENABLE_PAID_AI=false`, imágenes false, presupuesto diario sin definir. Pregunta pendiente al usuario: autorización única de hasta USD 3 reconocimiento / USD 5 reconocimiento e imágenes / sin gasto. Clave no autoriza consumo; no dejar presupuesto recurrente habilitado con una autorización de pruebas puntual. OpenAI Images aún sin modelo autorizado/verificado. Costos de proveedor generados: USD 0.
+
+API local reiniciada en 8787. Diagnóstico por lectura: Supabase y OpenAI `verified`; significa credenciales/objetos/modelo accesibles, no generación multimodal probada. Stripe no configurado y desactivado. `.env` permanece fuera de Git. Supabase/SMTP anteriores siguen conectados; entrega de correo todavía pendiente.
+
+Validación de este bloque: 45 pruebas servidor/SQL/imagen aprobadas; las 162 unitarias pasan tras repetir aislada la prueba de recorrido que agotó 5 s mientras compilaba (sin cambiar verificaciones; 5/5 de recorrido con límite 15 s). TypeScript/build/PWA aprobados. Edge escritorio/móvil emulado: tres proyectos locales persistentes tras recargar, edición 2D/3D, panel gratuito sin compra; capturas en `artifacts/free-render/`. No equivale a prueba en teléfono físico.
+
 Actualizado: 2026-12-04. Trabajo exclusivo en `traza-app`. Continuación de `cc98802`, `5dc168d`, `26232dd` y `625b2c9`; conexiones y render opcional en `b9438fd`. Mantener este único archivo de contexto. Prototipo `../Traza-proyecto` intacto: verificación previa SHA-256 de 223 archivos contra el ZIP; esta continuación no lo modificó. No leer los nombres reservados Windows com1.py/com2.py/com3.py.
 
 ## Barrido del catálogo — 2026-12-04

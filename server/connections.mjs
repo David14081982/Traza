@@ -71,7 +71,8 @@ export function createConnectionChecks(config, fetchImpl = fetch, now = Date.now
           spec=await get(`${config.supabaseUrl}/rest/v1/`,supabaseHeaders(config.serviceKey),'application/openapi+json');
           if(!spec.paths||typeof spec.paths!=='object')throw failed('unexpected_response');
         });
-        row.migrations=migrationGroups.map(group=>({id:group.id,state:metadata?'present':'unknown',missingObjects:metadata?[...group.tables.filter(name=>!Object.hasOwn(spec.paths,`/${name}`)),...group.functions.filter(name=>!Object.hasOwn(spec.paths,`/rpc/${name}`))]:[]})).map(group=>({...group,state:group.missingObjects.length?'missing':group.state}));
+        const groups=config.freeAccess?[...migrationGroups,{id:'free-access.sql',tables:['traza_access_settings'],functions:[]}]:migrationGroups;
+        row.migrations=groups.map(group=>({id:group.id,state:metadata?'present':'unknown',missingObjects:metadata?[...group.tables.filter(name=>!Object.hasOwn(spec.paths,`/${name}`)),...group.functions.filter(name=>!Object.hasOwn(spec.paths,`/rpc/${name}`))]:[]})).map(group=>({...group,state:group.missingObjects.length?'missing':group.state}));
         await perform('private_sketch_bucket',async()=>{
           const data=await get(`${config.supabaseUrl}/storage/v1/bucket/sketches`,supabaseHeaders(config.serviceKey));
           if(data.id!=='sketches'||data.public!==false)throw failed('unsafe_storage');

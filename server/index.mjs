@@ -56,23 +56,24 @@ export function configuration(env = process.env) {
   const positive = name => Number.isFinite(Number(env[name])) && Number(env[name]) > 0 ? Number(env[name]) : null;
   const tariff = { input: positive('OPENAI_INPUT_USD_PER_1M'), output: positive('OPENAI_OUTPUT_USD_PER_1M'), maxCost: positive('OPENAI_MAX_COST_USD'), maxInput: positive('OPENAI_MODEL_MAX_INPUT_TOKENS') };
   const tariffConfigured = Object.values(tariff).every(value => value !== null) && Number.isSafeInteger(tariff.maxInput);
-  const commercial = auth && env.ENABLE_COMMERCIAL_TEST === 'true' && Boolean(serviceKey);
+  const freeAccess = env.TRAZA_FREE_ACCESS === 'true';
+  const commercial = auth && (freeAccess || env.ENABLE_COMMERCIAL_TEST === 'true') && Boolean(serviceKey);
   const dailyBudget = positive('AI_DAILY_BUDGET_USD');
   const dailyMicros = dailyBudget === null ? null : Math.ceil(dailyBudget * 1000000);
   const budgetConfigured = Number.isSafeInteger(dailyMicros) && dailyMicros > 0 && dailyMicros <= 1000000000000;
   const aiConfigured = auth && Boolean(env.OPENAI_API_KEY && env.OPENAI_MODEL) && tariffConfigured && (!commercial || budgetConfigured);
   const stripeConfigured = auth && Boolean(env.STRIPE_SECRET_KEY && env.STRIPE_WEBHOOK_SECRET && serviceKey);
   const ai = aiConfigured && env.ENABLE_PAID_AI === 'true' && (!production || commercial);
-  const stripeTest = stripeConfigured && env.ENABLE_STRIPE_TEST === 'true';
+  const stripeTest = !freeAccess && stripeConfigured && env.ENABLE_STRIPE_TEST === 'true';
   const imageEnhancement=imageConfiguration(env,{auth,serviceKey,openaiKey:env.OPENAI_API_KEY,commercial,dailyMicros:budgetConfigured?dailyMicros:null});
   return { origin: origin.origin, supabaseUrl: supabaseUrl.replace(/\/$/, ''), supabaseKey,
-    production, tariff, commercial, imageEnhancement, dailyMicros: budgetConfigured ? dailyMicros : null, hosts: new Set(['localhost', '127.0.0.1', '[::1]', ...(production ? [origin.hostname] : [])]),
+    production, tariff, commercial, freeAccess, imageEnhancement, dailyMicros: budgetConfigured ? dailyMicros : null, hosts: new Set(['localhost', '127.0.0.1', '[::1]', ...(production ? [origin.hostname] : [])]),
     serviceKey, openaiKey: env.OPENAI_API_KEY || '', model: env.OPENAI_MODEL || '', higgsfieldKey:env.HF_API_KEY||'',
     stripeKey: env.STRIPE_SECRET_KEY || '', webhookSecret: env.STRIPE_WEBHOOK_SECRET || '',
-    status: { auth, cloud: auth, ai, sketch: ai, stripeTest, imageEnhancement:{configured:imageEnhancement.configured,enabled:imageEnhancement.enabled,credits:15,estimatedCostUsd:imageEnhancement.estimatedCostUsd},
+    status: { freeAccess, auth, cloud: auth, ai, sketch: ai, stripeTest, imageEnhancement:{configured:imageEnhancement.configured,enabled:imageEnhancement.enabled,credits:freeAccess?0:15,estimatedCostUsd:imageEnhancement.estimatedCostUsd},
       configured: { auth, ai: aiConfigured, stripeTest: stripeConfigured, commercial: auth && Boolean(serviceKey), tariff: tariffConfigured, dailyBudget: budgetConfigured },
       enabled: { ai, stripeTest, commercial },
-      billingFulfillment: stripeTest && commercial, credits: commercial, localOnly: !production } };
+      billingFulfillment: stripeTest && commercial, credits: commercial && !freeAccess, localOnly: !production } };
 }
 
 export function validateRequirements(value) {
@@ -188,7 +189,7 @@ export function createServer({ env = process.env, fetchImpl = fetch, stripeFacto
       if (!['/api/interpret', '/api/sketch', '/api/image-enhancement', '/api/billing/checkout', '/api/billing/cancel', '/api/admin/prices'].includes(route)) throw fail(404, 'Servicio no encontrado.');
       if (!req.headers['content-type']?.startsWith('application/json')) throw fail(415, 'Envía application/json.');
       // Check disabled capabilities before parsing uploads or contacting any external service.
-      const enabled = route==='/api/image-enhancement'?config.imageEnhancement.enabled:route.startsWith('/api/billing/') ? config.status.stripeTest && (route !== '/api/billing/cancel' || config.commercial) : route === '/api/admin/prices' ? config.commercial : config.status.ai;
+      const enabled = route==='/api/image-enhancement'?config.imageEnhancement.enabled:route.startsWith('/api/billing/') ? config.status.stripeTest && (route !== '/api/billing/cancel' || config.commercial) : route === '/api/admin/prices' ? config.commercial && !config.freeAccess : config.status.ai;
       if (!enabled) throw fail(503, 'Servicio externo desactivado. La edición y generación local siguen disponibles.');
       const user = await authenticate(req);
       let input;

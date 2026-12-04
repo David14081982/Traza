@@ -28,6 +28,7 @@ export function createCommercialService(config, fetchImpl, stripeClient) {
   const account = async userId => {
     const snapshot = await rpc('commercial_account_snapshot', { p_user: userId });
     if (config.dailyMicros) snapshot.costs = await rpc('ai_budget_snapshot', {p_user:userId,p_admin:false});
+    if(config.freeAccess){snapshot.accessMode='free';snapshot.limits={projects:null};snapshot.prices=[];}
     return snapshot;
   };
   return {

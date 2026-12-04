@@ -16,6 +16,17 @@ async function withServer(options, run) {
 }
 const post = (url, path, payload, headers = {}) => fetch(url + path, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'http://localhost:5173', Authorization: 'Bearer valid.token', ...headers }, body: JSON.stringify(payload) });
 
+test('free access keeps billing off and still requires an AI budget',async()=>{
+ const env={...enabledEnv,TRAZA_FREE_ACCESS:'true',SUPABASE_SECRET_KEY:'server-only',STRIPE_SECRET_KEY:'sk_test_unused',STRIPE_WEBHOOK_SECRET:'unused',ENABLE_STRIPE_TEST:'true'};
+ assert.equal(configuration(env).status.ai,false);
+ assert.equal(configuration({...env,AI_DAILY_BUDGET_USD:'1'}).status.ai,true);
+ await withServer({env,fetchImpl:()=>assert.fail('External call in disabled operation')},async url=>{
+  const status=await (await fetch(url+'/api/status')).json();assert.equal(status.freeAccess,true);assert.equal(status.stripeTest,false);assert.equal(status.credits,false);
+  assert.equal((await post(url,'/api/billing/checkout',{product:'plus_month'})).status,503);
+  assert.equal((await post(url,'/api/admin/prices',{})).status,503);
+ });
+});
+
 test('default capabilities are honest and disabled without external calls', async () => {
   await withServer({ env: {}, fetchImpl: () => { throw new Error('Unexpected external call'); } }, async url => {
     const status = await (await fetch(url + '/api/status')).json();

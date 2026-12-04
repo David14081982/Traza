@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import {freeAccess} from './access';
 import { getServiceConnections, verifyServiceConnections, type ServiceConnectionsStatus, type ConnectionProvider } from './services';
 
 const names:Record<ConnectionProvider,string>={supabase:'Supabase · cuenta y nube',openai:'OpenAI · interpretación',stripe:'Stripe · pruebas',higgsfield:'Higgsfield · imágenes y video opcionales'};
@@ -21,7 +22,7 @@ export default function ServiceConnections({onNotice}:{onNotice?:(message:string
     <p>Las credenciales se guardan en el archivo <code>.env</code> del servidor o en su gestor de secretos. No las pegues en el chat ni en este formulario. Reinicia el servidor después de configurarlas.</p>
     {error&&<p className="error" role="alert">{error} La edición local sigue disponible.</p>}
     <button type="button" className="button secondary" disabled={busy} onClick={()=>void verify('all')}>{busy?'Comprobando…':'Comprobar conexiones sin generar contenido'}</button>
-    {status?.providers.map(provider=><article className="form-card" key={provider.provider}>
+    {status?.providers.filter(provider=>!freeAccess||provider.provider!=='stripe').map(provider=><article className="form-card" key={provider.provider}>
       <div className="settings-row"><strong>{names[provider.provider]}</strong><span>{states[provider.state]}</span></div>
       {provider.checkedAt&&<p>Última comprobación: {new Date(provider.checkedAt).toLocaleString('es-MX')}{provider.stale?' · caducó, vuelve a comprobarla':''}.</p>}
       {provider.missingVariables.length>0&&<p>Falta configurar: {provider.missingVariables.map((name,index)=><span key={name}>{index>0?', ':''}<code>{name}</code></span>)}.</p>}

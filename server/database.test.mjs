@@ -253,5 +253,22 @@ test('real SQL migrations, RLS, revisions and TEST commercial accounting', { tim
       assert.equal((await snapshot(b)).balances.available, 55)
       await assert.rejects(asUser(a, 'select * from public.commercial_audit'), /permission denied/i)
     })
+    await t.test('free access removes subscriptions without weakening isolation or operation identity',async()=>{
+      await db.exec(await readFile(new URL('../supabase/free-access.sql',import.meta.url),'utf8'));
+      const a=await user(),b=await user(),ids=[randomUUID(),randomUUID(),randomUUID()];
+      for(const id of ids)assert.equal((await save(a,id)).rows[0].revision,1);
+      assert.equal((await asUser(b,'select id from public.projects')).rows.length,0);
+      assert.equal((await asUser(b,'update public.projects set name=$1 where id=$2 returning id',['foreign',ids[0]])).rows.length,0);
+      await assert.rejects(()=>asUser(a,'update public.traza_access_settings set free_access=false'),/permission denied/i);
+      const op=randomUUID();await reserve(a,op,'render');
+      assert.equal((await service('select amount from public.credit_operations where id=$1',[op])).rows[0].amount,0);
+      assert.equal((await snapshot(a)).balances.available,30);
+      await settle(a,op,true,{verified:'local SQL test'});
+      assert.equal((await reserve(a,op,'render')).replayed,true);
+      await assert.rejects(()=>reserve(b,op,'render'),/identity mismatch/);
+      assert.equal((await snapshot(a)).balances.available,30);
+      await service('update public.traza_access_settings set free_access=false');
+      await assert.rejects(()=>save(a,randomUUID()),/limit exceeded/);
+    });
   } finally { await db.close() }
 })
