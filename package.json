@@ -10,7 +10,8 @@
     "test": "vitest run src",
     "test:e2e": "playwright test",
     "server": "node --env-file-if-exists=.env server/index.mjs",
-    "test:server": "node --test --test-concurrency=1 server/server.test.mjs server/database.test.mjs server/cost-budget.test.mjs server/connections.test.mjs server/image-enhancement.test.mjs server/lan.test.mjs server/admin-users.test.mjs",
+    "setup:smtp": "node --env-file-if-exists=.env server/configure-smtp.mjs",
+    "test:server": "node --test --test-concurrency=1 server/server.test.mjs server/database.test.mjs server/cost-budget.test.mjs server/connections.test.mjs server/image-enhancement.test.mjs server/lan.test.mjs server/admin-users.test.mjs server/configure-smtp.test.mjs",
     "lan": "node --env-file-if-exists=.env server/lan.mjs",
     "test:functional": "playwright test --config=playwright.functional.config.ts"
   },
