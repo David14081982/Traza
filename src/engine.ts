@@ -3,7 +3,8 @@ export interface Opening { id: string; wall: Wall; offset: number; width: number
 export interface Room { id: string; name: string; x: number; y: number; width: number; depth: number; height: number; level: number; color: string; doors: Opening[]; windows: Opening[] }
 export interface Furniture { id: string; name: string; x: number; y: number; width: number; depth: number; height: number; rotation: number; level: number; color: string }
 export interface Level { id: number; name: string; elevation: number }
-export interface Project { id: string; name: string; category: string; createdAt: string; updatedAt: string; plot: { width: number; depth: number }; rooms: Room[]; furniture: Furniture[]; levels: Level[]; notes: string[]; description: string }
+export interface ReferenceImage { dataUrl: string; widthPx: number; heightPx: number; metersPerPixel: number; originX: number; originY: number }
+export interface Project { id: string; name: string; category: string; createdAt: string; updatedAt: string; plot: { width: number; depth: number }; rooms: Room[]; furniture: Furniture[]; levels: Level[]; notes: string[]; description: string; referenceImage?: ReferenceImage }
 export interface Issue { id: string; severity: 'error' | 'warning' | 'info'; message: string; roomId?: string }
 export interface WallSegment { id: string; roomId: string; x1: number; y1: number; x2: number; y2: number; bottom: number; height: number; level: number; thickness: number; color: string }
 export interface ProjectInput { name: string; category: string; width: number; depth: number; description: string }
@@ -24,10 +25,96 @@ export function blankProject(input: ProjectInput): Project {
   const now = new Date().toISOString()
   return { id: uid(), name: input.name.trim() || 'Mi proyecto', category: input.category, createdAt: now, updatedAt: now, plot: { width: input.width, depth: input.depth }, description: input.description, rooms: [], furniture: [], levels: [{ id: 0, name: 'Planta baja', elevation: 0 }], notes: [] }
 }
+
+/** Bounded housing templates: counts/dimensions are interpreted, arbitrary prose is not. */
+function generateHouse(p: Project, input: ProjectInput): void {
+  const text = input.description.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+  const numberWords: Record<string, number> = { cero: 0, un: 1, una: 1, uno: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7, ocho: 8, nueve: 9, diez: 10, once: 11, doce: 12 }
+  const quantity = `(-?\\d+(?:[.,]\\d+)?|${Object.keys(numberWords).join('|')})`
+  const bedroomsWord = '(?:recamaras?|dormitorios?|habitaciones?)', bathsWord = 'banos?'
+  const count = (noun: string, fallback: number) => {
+    if (new RegExp(`\\bsin\\s+${noun}\\b`).test(text)) return { value: 0, explicit: true }
+    const matches = [...text.matchAll(new RegExp(`(?:^|\\s)${quantity}\\s+${noun}\\b`, 'g'))]
+    if (matches.length) return { value: matches.reduce((sum, m) => sum + (numberWords[m[1]] ?? Number(m[1].replace(',', '.'))), 0), explicit: true }
+    return { value: new RegExp(`\\b${noun}\\b`).test(text) ? 1 : fallback, explicit: false }
+  }
+  const bedrooms = count(bedroomsWord, 2), baths = count(bathsWord, 1)
+  const fail = (message: string) => { p.notes.push(`No se generó la vivienda: ${message}`) }
+  if (!Number.isInteger(bedrooms.value) || !Number.isInteger(baths.value) || bedrooms.value < 0 || baths.value < 0 || bedrooms.value > 6 || baths.value > 4) {
+    fail('este generador admite de 0 a 6 recámaras y de 0 a 4 baños, en cantidades enteras. Conserva tu programa y utiliza el editor para una alternativa.'); return
+  }
+  const unsupported = text.match(/\b(cochera|garaje|garage|estacionamiento|estudio|oficina|lavanderia|terraza|piscina|alberca|patio|jardin|sotano|escaleras?|doble altura|(?:dos|tres|[2-9])\s+(?:plantas|pisos|niveles)|bano privado|banos privados|bano en cada|medios? banos?|comedor separado|cocina abierta)\b/)
+  if (unsupported) { fail(`el programa incluye «${unsupported[0]}», que no está resuelto por la plantilla local de una planta. No se omiten esos espacios; puedes trazarlos manualmente o usar una propuesta de IA configurada.`); return }
+  const dimensions = (noun: string, defaults: [number, number]): [number, number] => {
+    const match = text.match(new RegExp(`\\b${noun}\\s*(?:(?:cada una?\\s*)?(?:de|:)\\s*)?(\\d+(?:[.,]\\d+)?)\\s*(?:m(?:etros)?\\s*)?[x×]\\s*(\\d+(?:[.,]\\d+)?)`))
+    return match ? [Number(match[1].replace(',', '.')), Number(match[2].replace(',', '.'))] : defaults
+  }
+  const bedSize = dimensions(bedroomsWord, [3, 3]), bathSize = dimensions(bathsWord, [1.8, 2.2]), kitchenSize = dimensions('cocina', [3, 2.4]), livingSize = dimensions('(?:sala|estancia|sala comedor)', [3.5, 3.4])
+  const envelope = dimensions('(?:casa|vivienda|construccion)', [input.width, input.depth])
+  const specs = [{ name: 'Estancia-comedor', size: livingSize, color: '#d8cbb6' }, { name: 'Cocina', size: kitchenSize, color: '#c7d3bd' }, ...Array.from({ length: bedrooms.value }, (_, i) => ({ name: `Recámara ${i + 1}`, size: bedSize, color: '#bcc8db' })), ...Array.from({ length: baths.value }, (_, i) => ({ name: `Baño ${i + 1}`, size: bathSize, color: '#b6cbd0' }))]
+  if (specs.some(s => s.size.some(n => !Number.isFinite(n) || n < 1.2 || n > 100)) || envelope.some(n => !Number.isFinite(n) || n <= 0 || n > 1000)) {
+    fail('las dimensiones solicitadas no permiten esta plantilla (lados de habitación entre 1.2 y 100 m). Es una limitación geométrica del generador, no una regla normativa.'); return
+  }
+  const margin = WALL_THICKNESS / 2, corridorWidth = 1.2
+  const maxWidth = Math.min(input.width, envelope[0]) - WALL_THICKNESS, maxDepth = Math.min(input.depth, envelope[1]) - WALL_THICKNESS
+  type Candidate = { mask: number; rotated: boolean; left: number; right: number; depth: number; width: number; score: number }
+  let best: Candidate | undefined
+  // At most 12 programmed rooms -> 8192 cheap candidates, including a global rotation.
+  for (const rotated of [false, true]) for (let mask = 0; mask < 2 ** specs.length; mask++) {
+    let left = 0, right = 0, leftDepth = 0, rightDepth = 0
+    specs.forEach((s, i) => {
+      if (mask & (1 << i)) { left = Math.max(left, s.size[0]); leftDepth += s.size[1] }
+      else { right = Math.max(right, s.size[0]); rightDepth += s.size[1] }
+    })
+    const width = left + corridorWidth + right, depth = Math.max(leftDepth, rightDepth), score = width * depth + Math.abs(width - depth) * .01
+    const candidate = { mask, rotated, left, right, width, depth, score }
+    if ((rotated ? depth : width) <= maxWidth + EPS && (rotated ? width : depth) <= maxDepth + EPS && (!best || score < best.score)) best = candidate
+  }
+  if (!best) {
+    fail(`no cabe el programa completo de ${bedrooms.value} recámaras, ${baths.value} baños, estancia-comedor, cocina y circulación en ${Math.min(input.width, envelope[0])} × ${Math.min(input.depth, envelope[1])} m, con los tamaños solicitados o de plantilla. Se probaron pasillos de uno y dos lados en dos orientaciones; esto no demuestra que otras distribuciones sean imposibles. Reduce el programa, amplía el terreno o dibuja otra solución.`); return
+  }
+  const chosen = best
+  const hall: Room = { ...defaultRoom(chosen.left, 0), name: 'Circulación', width: corridorWidth, depth: chosen.depth, color: '#e0d9cc', doors: [opening('north', .15), opening('south', .15)], windows: [] }
+  let leftY = 0, rightY = 0
+  specs.forEach((spec, i) => {
+    const left = Boolean(chosen.mask & (1 << i)), y = left ? leftY : rightY
+    const [width, depth] = spec.size
+    const doorOffset = (depth - .9) / 2, windowWidth = Math.min(1.2, depth - .4)
+    const room: Room = { ...defaultRoom(left ? chosen.left - width : chosen.left + corridorWidth, y), name: spec.name, width, depth, color: spec.color, doors: [opening(left ? 'east' : 'west', doorOffset)], windows: [opening(left ? 'west' : 'east', (depth - windowWidth) / 2, windowWidth, true)] }
+    hall.doors.push(opening(left ? 'west' : 'east', y + doorOffset))
+    if (left) leftY += depth; else rightY += depth
+    p.rooms.push(room)
+  })
+  p.rooms.push(hall)
+  if (chosen.rotated) p.rooms = p.rooms.map(room => { const turned = rotateRoom(room); return { ...turned, x: chosen.depth - room.y - room.depth, y: room.x } })
+  p.rooms = p.rooms.map(room => ({ ...room, x: room.x + margin, y: room.y + margin }))
+  const kitchen = p.rooms.find(r => r.name === 'Cocina')!
+  p.furniture.push({ id: uid(), name: 'Cocina integral', x: kitchen.x + .2, y: kitchen.y + .2, width: Math.min(1.8, kitchen.width - .4), depth: .55, height: .9, rotation: 0, level: 0, color: '#8d7560' })
+  p.notes.push(`Programa local: ${bedrooms.value} recámaras, ${baths.value} baños, estancia-comedor y cocina conectados por circulación. ${bedrooms.explicit && baths.explicit ? 'Se respetaron las cantidades indicadas.' : 'Los tipos sin cantidad explícita usan valores de plantilla; comprueba el programa.'}`,
+    `Plantilla de una planta: recámaras ${bedSize.join(' × ')} m, baños ${bathSize.join(' × ')} m, cocina ${kitchenSize.join(' × ')} m y estancia-comedor ${livingSize.join(' × ')} m; medidas entre ejes. Las dimensiones no indicadas son supuestos editables, no mínimos normativos. Circulación de 1.2 m entre ejes y margen exterior de muro de 0.06 m.`,
+    'Se evaluaron distribuciones de pasillo en dos orientaciones; no se afirma optimización global. La plantilla solo interpreta cantidades y dimensiones de estos espacios. Orientación solar, relaciones especiales, ventilación reglamentaria y otras instrucciones requieren revisión.')
+  if (envelope[0] !== input.width || envelope[1] !== input.depth) p.notes.push(`La dimensión de vivienda ${envelope.join(' × ')} m se utilizó como envolvente máxima, sin garantizar que toda su superficie quede construida.`)
+}
+
 export function createProject(input: ProjectInput): Project {
   const p = blankProject(input)
   const text = `${input.category} ${input.description}`.toLowerCase()
+  const normalizedCategory = input.category.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim()
+  const normalizedProgram = input.description.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+  const residential = /\b(casas?|viviendas?|residencial(?:es)?|cabanas?|departamentos?|apartamentos?)\b/
+  const genericCategory = /^(?:(?:proyecto\s+)?personalizad[oa]s?|terrenos?(?:\s+pequenos)?|general|otro|sin categoria)?$/.test(normalizedCategory)
+  const incompatibleCategory = /\b(comercial(?:es)?|oficinas?|consultorios?|bodegas?|industriales?|duplex|edificios|fraccionamientos?|conjuntos|remodelaciones?|ampliaciones?|interiores|patios?|jardines?|terrazas?|albercas?|recreativas?|irregulares|(?:dos|tres|[2-9])\s+(?:plantas|pisos|niveles))\b/.test(normalizedCategory)
+  const incompatibleProgram = normalizedProgram.match(/\b(local(?:es)? comercial(?:es)?|comercios?|oficinas?|consultorios?|bodegas?|industriales?|restaurantes?|tiendas?|escuelas?|hospitales?|hoteles?|duplex|edificios|fraccionamientos?|(?:dos|tres|[2-9])\s+(?:plantas|pisos|niveles))\b/)
+  const requestedResidence = residential.test(normalizedProgram) || /\b(recamara|recamaras|dormitorio|dormitorios)\b/.test(normalizedProgram)
+  if (incompatibleCategory || incompatibleProgram || (!residential.test(normalizedCategory) && !(genericCategory && requestedResidence))) {
+    p.notes.push(`No se generó una distribución: ${incompatibleProgram ? `el programa incluye «${incompatibleProgram[0]}»` : `la tipología «${input.category || 'sin categoría'}» no define una vivienda compatible`}. El generador local solo resuelve viviendas de una planta y departamentos con estancia, baño, cocina y acceso común. Las categorías personalizadas o de terrenos requieren una solicitud residencial explícita. Usa el editor en blanco para conservar otra tipología; no se sustituye por una vivienda.`)
+    return p
+  }
   const apartment = /departament|apartament/.test(text)
+  if (apartment && /\b(recamara|recamaras|dormitorio|dormitorios|cochera|estacionamiento|patio|jardin|terraza|alberca|piscina|escaleras?)\b/.test(normalizedProgram)) {
+    p.notes.push('No se generaron departamentos: el programa incluye espacios que la plantilla de estancia, baño, cocina y acceso común no resuelve. No se omiten recámaras independientes ni otros espacios solicitados; utiliza el editor en blanco para una distribución diferente.')
+    return p
+  }
   const sizePattern = /(\d+(?:[.,]\d+)?)\s*(?:m(?:etros)?\s*)?[x×]\s*(\d+(?:[.,]\d+)?)/gi
   const unitPhrase = input.description.match(/(?:departamentos?|apartamentos?)\s*(?:de\s*)?(\d+(?:[.,]\d+)?)\s*(?:m(?:etros)?\s*)?[x×]\s*(\d+(?:[.,]\d+)?)/i)
   const size = unitPhrase ?? [...input.description.matchAll(sizePattern)].at(-1)
@@ -67,13 +154,16 @@ export function createProject(input: ProjectInput): Project {
       p.rooms.push({ ...defaultRoom(0, ud), name: 'Acceso común abierto', width: columns * uw, depth: corridor, color: '#ddd8cb', doors: [opening('west', .15), opening('east', .15), ...Array.from({ length: columns }, (_, col) => opening('north', col * uw + (uw - .9) / 2))], windows: Array.from({ length: columns }, (_, col) => opening('north', col * uw + .15, Math.min(.8, uw * .2), true)) })
     }
     p.notes.push(`${n} unidades de ${uw} × ${ud} m con baño, cocina y paso común de ${corridor} m. Distribución determinista; no se demuestra un máximo global.`, 'Las ventanas hacia el paso común requieren revisar iluminación y ventilación con un profesional. El paso se propone abierto y no se representa una cubierta.')
+  } else if (apartment && uw >= 3 && ud >= 4 && uw <= input.depth && ud + corridor <= input.width) {
+    // Reuse the same deterministic layout on exchanged plot axes; the guarded call cannot recurse twice.
+    const rotated = createProject({ ...input, width: input.depth, depth: input.width })
+    p.rooms = rotated.rooms.map(room => ({ ...rotateRoom(room), x: input.width - room.y - room.depth, y: room.x }))
+    p.furniture = rotated.furniture.map(furniture => ({ ...furniture, x: input.width - furniture.y - furniture.depth, y: furniture.x, width: furniture.depth, depth: furniture.width }))
+    p.notes.push(`El esquema de ${uw} × ${ud} m no cabe en la orientación inicial; se giró toda la distribución 90° para ajustarla al terreno.`, ...rotated.notes)
   } else if (apartment) {
-    p.notes.push(`No cabe una unidad de ${uw} × ${ud} m más el paso común de ${corridor} m con esta orientación, o sus dimensiones no permiten este esquema. Amplía el terreno, cambia las dimensiones o dibuja una alternativa.`)
-  } else if (input.width >= 3 && input.depth >= 4) {
-    addUnit(0, 0, Math.min(input.width, 8), Math.min(input.depth, 10), 'south', 1)
-    p.notes.push('Esquema inicial con estancia, baño y cocina. Ajusta las habitaciones según tu programa; el generador local no interpreta libremente todas las instrucciones.')
+    p.notes.push(`No cabe una unidad de ${uw} × ${ud} m más el paso común de ${corridor} m en las dos orientaciones evaluadas, o sus dimensiones no permiten esta plantilla. No se demuestra imposibilidad de otros esquemas; amplía el terreno, cambia las dimensiones o dibuja una alternativa.`)
   } else {
-    p.notes.push('El terreno es demasiado pequeño para el esquema automático. Puedes dibujar espacios manualmente.')
+    generateHouse(p, input)
   }
   p.notes.push('Anteproyecto geométrico en metros. No verifica normativa, estructura, instalaciones, accesibilidad reglamentaria ni permisos.')
   return p
@@ -257,6 +347,16 @@ export function parseProject(value: unknown): Project {
   const levels = list(raw.levels, 20).map(v => { const l = object(v); return { id: num(l.id), name: str(l.name), elevation: num(l.elevation) } })
   if (!levels.length || new Set(levels.map(l => l.id)).size !== levels.length) throw new Error('Niveles inválidos o duplicados.')
   const p: Project = { id: str(raw.id), name: str(raw.name), category: str(raw.category), createdAt: str(raw.createdAt), updatedAt: str(raw.updatedAt), plot: { width: num(plot.width), depth: num(plot.depth) }, rooms, furniture, levels, notes: list(raw.notes, 100).map(v => str(v, 10000)), description: str(raw.description, 10000) }
+  if (raw.referenceImage !== undefined) {
+    const image = object(raw.referenceImage), dataUrl = str(image.dataUrl, 4 * 1024 * 1024)
+    const match = dataUrl.match(/^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/]+={0,2})$/)
+    if (!match || match[2].length % 4 !== 0) throw new Error('La referencia debe ser una imagen PNG, JPEG o WebP en base64 de hasta 4 MB.')
+    const signature = atob(match[2].slice(0, 32))
+    if ((match[1] === 'png' && !signature.startsWith('\x89PNG\r\n\x1a\n')) || (match[1] === 'jpeg' && !signature.startsWith('\xff\xd8\xff')) || (match[1] === 'webp' && !(signature.startsWith('RIFF') && signature.slice(8, 12) === 'WEBP'))) throw new Error('El contenido de la referencia no coincide con el formato de imagen declarado.')
+    const ref: ReferenceImage = { dataUrl, widthPx: num(image.widthPx), heightPx: num(image.heightPx), metersPerPixel: num(image.metersPerPixel), originX: num(image.originX), originY: num(image.originY) }
+    if (![ref.widthPx, ref.heightPx].every(n => Number.isInteger(n) && n >= 1 && n <= 16384) || ref.widthPx * ref.heightPx > 40_000_000 || ref.metersPerPixel < .000001 || ref.metersPerPixel > 1000 || ref.widthPx * ref.metersPerPixel > 10000 || ref.heightPx * ref.metersPerPixel > 10000 || ref.originX < 0 || ref.originY < 0 || ref.originX > ref.widthPx || ref.originY > ref.heightPx) throw new Error('Dimensiones, escala u origen de la referencia inválidos.')
+    p.referenceImage = ref
+  }
   if (p.plot.width < 1 || p.plot.depth < 1 || p.plot.width > 1000 || p.plot.depth > 1000) throw new Error('Terreno fuera del intervalo de 1–1000 metros.')
   const ids = [...rooms, ...furniture, ...rooms.flatMap(r => [...r.doors, ...r.windows])].map(x => x.id)
   if (new Set(ids).size !== ids.length || ids.some(id => !id.trim())) throw new Error('Identificadores de elementos vacíos o duplicados.')

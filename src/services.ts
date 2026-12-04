@@ -44,13 +44,14 @@ export async function updatePassword(password: string) {
 export type CloudProject = { id: string; name: string; payload: unknown; revision: number; updated_at: string };
 export async function saveCloudProject(project: { id: string; name: string }, expectedRevision?: number) {
   const client = await getCloudClient();
-  const { data, error } = await client.rpc('save_project', { p_id: project.id, p_name: project.name, p_payload: project, p_expected_revision: expectedRevision ?? null });
+  const { data, error } = await client.rpc('save_project', { p_id: project.id, p_name: project.name, p_payload: project, p_expected_revision: expectedRevision ?? null }).single();
   if (error) throw error;
   return data as CloudProject;
 }
 export async function listCloudProjects() {
   const { data, error } = await (await getCloudClient()).from('projects').select('id,name,revision,updated_at').order('updated_at', { ascending: false });
   if (error) throw error;
+  if (!Array.isArray(data) || data.some(row => typeof row.id !== 'string' || typeof row.name !== 'string' || row.name.length > 200 || !Number.isSafeInteger(row.revision) || row.revision < 1 || typeof row.updated_at !== 'string')) throw new Error('La nube devolvió una lista de proyectos inválida.');
   return data as Omit<CloudProject, 'payload'>[];
 }
 export async function loadCloudProject(id: string) {

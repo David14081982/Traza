@@ -3,6 +3,64 @@ import { blankProject, createProject, defaultRoom, getWallSegments, parseProject
 
 const input = { name: 'Departamentos', category: 'Departamentos', width: 14, depth: 18, description: 'Departamentos de 4 × 7 metros con baño y cocina' }
 describe('architectural model', () => {
+  it.each(['Locales comerciales', 'Oficinas y consultorios', 'Bodegas y espacios industriales', 'Diseño de interiores', 'Fraccionamientos y conjuntos', 'Dúplex y edificios', 'Casas de dos plantas', 'Terrenos irregulares'])('does not replace an unsupported category with a house: %s', category => {
+    const p = createProject({ ...input, category, description: 'Espacio con baño y cocina' })
+    expect(p.rooms).toHaveLength(0)
+    expect(p.notes[0]).toContain('No se generó')
+    expect(p.notes[0]).toContain('tipología')
+  })
+  it.each(['Locales comerciales', 'Oficinas y consultorios'])('preserves an explicitly unsupported selected category even when prose mentions a house: %s', category => {
+    const p = createProject({ ...input, category, description: 'Una casa con dos recámaras' })
+    expect(p.rooms).toHaveLength(0)
+  })
+  it.each(['Proyecto personalizado', 'Personalizado', 'Terrenos', 'Terrenos pequeños'])('allows generic categories only with an explicit supported residential program: %s', category => {
+    const house = createProject({ ...input, category, description: 'Una vivienda con dos recámaras y un baño' })
+    expect(house.rooms.filter(r => r.name.startsWith('Recámara'))).toHaveLength(2)
+    const apartment = createProject({ ...input, category, description: 'Departamentos de 4 x 7 metros con baño y cocina' })
+    expect(apartment.rooms).toHaveLength(19)
+    expect(createProject({ ...input, category, description: 'Un espacio con baño y cocina' }).rooms).toHaveLength(0)
+  })
+  it.each(['Quiero una casa con un local comercial', 'Quiero dos oficinas con baño', 'Departamentos de dos plantas', 'Departamentos de 4 x 7 con dos recámaras'])('rejects incompatible explicit programs despite a residential category: %s', description => {
+    const p = createProject({ ...input, category: 'Casas económicas', description })
+    expect(p.rooms).toHaveLength(0)
+    expect(p.notes[0]).toMatch(/No se gener/)
+  })
+  it('generates the requested Spanish housing program with shared doors, external windows and physical wall margins', () => {
+    const p = createProject({ ...input, category: 'Casas', description: 'Quiero una casa con dos recámaras, un baño, cocina y sala' })
+    expect(p.rooms).toHaveLength(6)
+    expect(p.rooms.filter(r => r.name.startsWith('Recámara'))).toHaveLength(2)
+    expect(p.rooms.filter(r => r.name.startsWith('Baño'))).toHaveLength(1)
+    expect(p.rooms.map(r => r.name)).toEqual(expect.arrayContaining(['Cocina', 'Estancia-comedor', 'Circulación']))
+    expect(validateProject(p).filter(issue => issue.severity !== 'info')).toEqual([])
+    expect(p.rooms.every(r => r.x >= .06 - 1e-6 && r.y >= .06 - 1e-6 && r.x + r.width + .06 <= p.plot.width + 1e-6 && r.y + r.depth + .06 <= p.plot.depth + 1e-6)).toBe(true)
+    expect(parseProject(JSON.parse(JSON.stringify(p)))).toEqual(p)
+  })
+  it('honors numeric bedroom/bath counts and per-type dimensions instead of reading terrain sizes as rooms', () => {
+    const p = createProject({ ...input, category: 'Vivienda', description: 'Terreno de 14 x 18 metros: 3 recámaras de 3 x 4 m, 2 baños de 2 x 2 m, cocina de 3 x 3 y sala de 4 x 4.' })
+    expect(p.rooms.filter(r => r.name.startsWith('Recámara'))).toHaveLength(3)
+    expect(p.rooms.filter(r => r.name.startsWith('Baño'))).toHaveLength(2)
+    expect(p.rooms.filter(r => r.name.startsWith('Recámara')).every(r => r.width * r.depth === 12)).toBe(true)
+    expect(p.rooms.filter(r => r.name.startsWith('Baño')).every(r => r.width * r.depth === 4)).toBe(true)
+    expect(validateProject(p).filter(issue => issue.severity !== 'info')).toEqual([])
+  })
+  it('tries a rotated house corridor layout when the unrotated footprint is too wide', () => {
+    const p = createProject({ ...input, category: 'Casas', width: 12, depth: 5, description: 'Una recámara de 3 x 3, un baño, cocina y sala' })
+    expect(p.rooms.filter(r => r.name.startsWith('Recámara'))).toHaveLength(1)
+    expect(validateProject(p).filter(issue => issue.severity !== 'info')).toEqual([])
+  })
+  it.each(['Quiero 6 recámaras y cuatro baños', 'Quiero siete recámaras', 'Una casa con cochera y dos recámaras', 'Una casa de dos plantas', 'Quiero -1 recámaras', 'Quiero 1.5 baños'])('does not silently omit an infeasible or unsupported house program: %s', description => {
+    const p = createProject({ ...input, category: 'Casas', width: 5, depth: 5, description })
+    expect(p.rooms).toHaveLength(0)
+    expect(p.furniture).toHaveLength(0)
+    expect(p.notes[0]).toContain('No se generó')
+  })
+  it('supports one, two and three spelled-out rooms, and identifies default template dimensions', () => {
+    for (const [word, count] of [['una', 1], ['dos', 2], ['tres', 3]] as const) {
+      const p = createProject({ ...input, category: 'Casas', description: `${word} recámaras y un baño` })
+      expect(p.rooms.filter(r => r.name.startsWith('Recámara'))).toHaveLength(count)
+      expect(p.notes.join(' ')).toContain('supuestos editables')
+    }
+  })
   it('fits six 4 × 7 apartments with real bathrooms, kitchens and connected common access', () => {
     const p = createProject(input)
     expect(p.rooms.filter(r => r.name.startsWith('Depto.'))).toHaveLength(6)
@@ -16,6 +74,13 @@ describe('architectural model', () => {
     const p = createProject({ ...input, width: 3, depth: 6 })
     expect(p.rooms).toHaveLength(0)
     expect(p.notes.join(' ')).toContain('No cabe')
+  })
+  it('tries the second apartment orientation before declaring its template cannot fit', () => {
+    const p = createProject({ ...input, width: 12, depth: 5 })
+    expect(p.rooms.filter(r => r.name.startsWith('Depto.'))).toHaveLength(1)
+    expect(p.notes[0]).toContain('90°')
+    expect(validateProject(p).filter(i => i.severity === 'error' || i.message.includes('sin conexión'))).toEqual([])
+    expect(p.rooms.every(r => r.x >= 0 && r.y >= 0 && r.x + r.width <= 12 && r.y + r.depth <= 5)).toBe(true)
   })
   it('extracts unit dimensions after the terrain dimensions in the full language request', () => {
     const p = createProject({ ...input, description: 'Tengo un terreno de 14 × 18 metros. Quiero construir la mayor cantidad posible de departamentos de 4 × 7 metros, con baño, cocina, ventilación y acceso común.' })
@@ -145,5 +210,16 @@ describe('architectural model', () => {
       expect(validateProject(p).filter(issue => issue.severity === 'error')).toEqual([])
     }
     expect(performance.now() - started).toBeLessThan(5000)
+  })
+  it('round-trips a calibrated raster reference without affecting legacy projects', () => {
+    const p = blankProject(input)
+    expect(parseProject(p).referenceImage).toBeUndefined()
+    const referenceImage = { dataUrl: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jX1sAAAAASUVORK5CYII=', widthPx: 1, heightPx: 1, metersPerPixel: .5, originX: 0, originY: 0 }
+    expect(parseProject({ ...p, referenceImage }).referenceImage).toEqual(referenceImage)
+  })
+  it('rejects executable, foreign, oversized and uncalibrated sketch references', () => {
+    const p = blankProject(input)
+    const referenceImage = { dataUrl: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jX1sAAAAASUVORK5CYII=', widthPx: 1, heightPx: 1, metersPerPixel: .5, originX: 0, originY: 0 }
+    for (const invalid of [{ dataUrl: 'data:image/svg+xml;base64,PHN2Zz4=' }, { dataUrl: 'https://example.com/image.png' }, { dataUrl: 'data:image/png;base64,AAAA' }, { dataUrl: 'data:image/png;base64,' + 'A'.repeat(4 * 1024 * 1024) }, { metersPerPixel: 0 }, { metersPerPixel: Infinity }, { originX: -1 }, { originY: 2 }, { widthPx: 20000 }, { widthPx: 10000, heightPx: 10000 }, { widthPx: 1.5 }]) expect(() => parseProject({ ...p, referenceImage: { ...referenceImage, ...invalid } })).toThrow()
   })
 })
