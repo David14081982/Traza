@@ -1,0 +1,10 @@
+import {useState} from 'react';
+import type {Project} from './engine';
+import {parseProject} from './engine';
+import {setSetting} from './storage';
+import {listCloudVersions,getSession} from './services';
+export default function CloudHistory({projectId,onImport}:{projectId:string;onImport:(p:Project)=>Promise<void>}){
+ const [versions,setVersions]=useState<{revision:number;created_at:string;payload:unknown}[]>([]),[error,setError]=useState(''),[selected,setSelected]=useState<Project|null>(null),[busy,setBusy]=useState(false);
+ async function load(){setBusy(true);setError('');try{const rows=await listCloudVersions(projectId);setVersions(rows??[]);}catch(e){setError(String(e instanceof Error?e.message:e));}finally{setBusy(false);}}
+ return <div className="cloud-history"><button className="text-button" disabled={busy} onClick={()=>void load()}>Ver historial de la nube</button>{error&&<p role="alert" className="error-text">{error}</p>}{versions.length>0&&<select aria-label="Versión de la nube" defaultValue="" onChange={e=>{try{const row=versions.find(v=>v.revision===+e.target.value);setSelected(row?parseProject(row.payload):null);}catch(e){setError(String(e));}}}><option value="">Seleccionar versión</option>{versions.map(v=><option key={v.revision} value={v.revision}>Versión {v.revision} · {new Date(v.created_at).toLocaleString('es-MX')}</option>)}</select>}{selected&&<div className="notice"><p>{selected.name} · {selected.rooms.length} espacios. Recuperar sustituye la copia local. La nube no se modifica hasta que decidas subir cambios; una versión remota más reciente produce un conflicto.</p><button className="secondary small" disabled={busy} onClick={()=>{setBusy(true);void (async()=>{const session=await getSession();if(session){await setSetting('cloud-autosave:'+session.user.id,false);window.dispatchEvent(new Event('traza-sync-preferences'));}await onImport(selected);})().catch(e=>setError(String(e))).finally(()=>setBusy(false));}}>Recuperar esta versión en el dispositivo</button></div>}</div>;
+}

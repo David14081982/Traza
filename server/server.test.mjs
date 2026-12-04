@@ -2,8 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import { createServer, configuration, CATALOG, validateRequirements } from './index.mjs';
+import { validateRecognition } from './recognition-schema.mjs';
 
-const enabledEnv = { APP_ORIGIN: 'http://localhost:5173', SUPABASE_URL: 'https://example.supabase.co', SUPABASE_ANON_KEY: 'public', ENABLE_PAID_AI: 'true', OPENAI_API_KEY: 'private', OPENAI_MODEL: 'explicit-model' };
+const enabledEnv = { APP_ORIGIN: 'http://localhost:5173', SUPABASE_URL: 'https://example.supabase.co', SUPABASE_ANON_KEY: 'public', ENABLE_PAID_AI: 'true', OPENAI_API_KEY: 'private', OPENAI_MODEL: 'explicit-model', OPENAI_INPUT_USD_PER_1M: '1', OPENAI_OUTPUT_USD_PER_1M: '1', OPENAI_MODEL_MAX_INPUT_TOKENS: '128000', OPENAI_MAX_COST_USD: '1' };
 const requirements = { lot: { width: 14, depth: 18 }, rooms: [{ name: 'Departamento', width: 4, depth: 7, count: 6, dimensionsConfirmed: true }], notes: ['Requiere validación geométrica.'], missingMeasurements: [] };
 const json = value => new Response(JSON.stringify(value), { headers: { 'Content-Type': 'application/json' } });
 
@@ -111,4 +112,172 @@ test('catalog preserves prototype prices including annual and credit packs', () 
   assert.equal(CATALOG.plus_month.amount, 19900); assert.equal(CATALOG.pro_year.amount, 479040);
   assert.equal(CATALOG.team_year.amount, 1247040); assert.equal(CATALOG.project.amount, 39900);
   assert.equal(CATALOG.credits25.amount, 9900); assert.equal(CATALOG.credits100.amount, 29900); assert.equal(CATALOG.credits300.amount, 69900);
+});
+test('multimodal endpoint requests strict geometry, retains uncertainty and validates references', async () => {
+  const recognition = { coordinateSystem: 'normalized-image', rooms: [{ id: 'r1', name: 'Sala', bounds: { x: .1, y: .1, width: .5, depth: .6 }, confidence: .8 }], walls: [], openings: [], dimensions: [], annotations: [], warnings: ['Sin medidas legibles.'] };
+  let request;
+  await withServer({ env: enabledEnv, fetchImpl: async (url, options) => {
+    if (url.includes('/auth/')) return json({ id: 'user-1' });
+    request = JSON.parse(options.body);
+    return json({ status: 'completed', output: [{ content: [{ type: 'output_text', text: JSON.stringify(recognition) }] }] });
+  } }, async url => {
+    const response = await post(url, '/api/sketch', { prompt: 'Reconoce este boceto', imageDataUrl: 'data:image/png;base64,aGVsbG8=' });
+    assert.equal(response.status, 200);
+    assert.equal(request.text.format.name, 'sketch_geometry');
+    assert.equal(request.input[0].content[1].detail, 'high');
+    assert.deepEqual((await response.json()).recognition, recognition);
+    assert.throws(() => validateRecognition({ ...recognition, openings: [{ id: 'o1', roomId: 'foreign', kind: 'door', wall: 'north', offsetRatio: .2, widthRatio: .2, confidence: .9 }] }));
+  });
+});
+
+const commercialEnv = { ...enabledEnv, ENABLE_COMMERCIAL_TEST: 'true', SUPABASE_SERVICE_ROLE_KEY: 'private-service', ENABLE_STRIPE_TEST: 'true', STRIPE_SECRET_KEY: 'sk_test_example', STRIPE_WEBHOOK_SECRET: 'whsec_example', AI_DAILY_BUDGET_USD: '10' };
+const accountId = '11111111-1111-4111-8111-111111111111';
+const operationId = '22222222-2222-4222-8222-222222222222';
+
+test('AI fails closed without tariffs and rejects operations above the configured cost ceiling', async () => {
+  assert.equal(configuration({ ...enabledEnv, OPENAI_INPUT_USD_PER_1M: '' }).status.ai, false);
+  assert.equal(configuration({ ...enabledEnv, OPENAI_MODEL_MAX_INPUT_TOKENS: '-1' }).status.ai, false);
+  const calls = [];
+  await withServer({ env: { ...enabledEnv, OPENAI_MAX_COST_USD: '.01' }, fetchImpl: async url => { calls.push(url); return json({ id: accountId }); } }, async url => {
+    assert.equal((await post(url, '/api/sketch', { prompt: 'Reconoce croquis', imageDataUrl: 'data:image/png;base64,aGVsbG8=' })).status, 403);
+    assert.equal(calls.length, 1); assert.ok(calls[0].includes('/auth/'));
+  });
+});
+
+test('production requires exact HTTPS origin and commercial credits for paid AI', async () => {
+  assert.throws(() => configuration({ NODE_ENV: 'production', APP_ORIGIN: 'http://example.com' }), /HTTPS/);
+  assert.throws(() => configuration({ NODE_ENV: 'production', APP_ORIGIN: 'https://example.com/path' }), /HTTPS/);
+  assert.equal(configuration({ ...enabledEnv, NODE_ENV: 'production', APP_ORIGIN: 'https://traza.example' }).status.ai, false);
+  const env = { ...commercialEnv, NODE_ENV: 'production', APP_ORIGIN: 'https://traza.example' };
+  await withServer({ env }, async url => {
+    const response = await fetch(url + '/api/status', { headers: { Host: 'traza.example', Origin: 'https://traza.example' } });
+    assert.equal(response.status, 200);
+    const status = await response.json(); assert.equal(status.localOnly, false); assert.equal(status.configured.ai, true); assert.equal(status.enabled.ai, true);
+    const foreignHost = await new Promise((resolve, reject) => {
+      http.get(url + '/api/status', { headers: { Host: 'untrusted.example' } }, response => { response.resume(); resolve(response.statusCode); }).on('error', reject);
+    });
+    assert.equal(foreignHost, 403);
+    assert.equal((await fetch(url + '/api/status', { headers: { Origin: 'https://traza.example.evil' } })).status, 403);
+  });
+});
+
+test('commercial account and admin use the authenticated actor, with no client role escalation', async () => {
+  const calls = [];
+  await withServer({ env: commercialEnv, fetchImpl: async (url, options) => {
+    if (url.includes('/auth/')) return json({ id: accountId, user_metadata: { role: 'admin' } });
+    calls.push({ url, args: JSON.parse(options.body) });
+    if (url.endsWith('commercial_admin_snapshot')) return new Response(JSON.stringify({ message: 'ADMIN_REQUIRED' }), { status: 400 });
+    return json({ testMode: true, account: { user_id: accountId }, limits: { projects: 1 } });
+  } }, async url => {
+    const headers = { Authorization: 'Bearer valid.token' };
+    assert.equal((await fetch(url + '/api/account?user_id=foreign', { headers })).status, 200);
+    assert.deepEqual(calls[0].args, { p_user: accountId });
+    assert.equal((await fetch(url + '/api/admin', { headers })).status, 403);
+    assert.deepEqual(calls.find(call => call.url.endsWith('commercial_admin_snapshot')).args, { p_actor: accountId });
+  });
+});
+
+test('commercial checkout uses locked database price snapshot and Stripe idempotency', async () => {
+  let stripeRequest, stripeOptions, orderArgs;
+  await withServer({ env: commercialEnv, fetchImpl: async (url, options) => {
+    if (url.includes('/auth/')) return json({ id: accountId });
+    if (url.endsWith('/create_test_order')) { orderArgs = JSON.parse(options.body); return json({ id: operationId, product: 'credits25', amount: 12345, interval: null }); }
+    return new Response(null, { status: 204 });
+  }, stripeFactory: () => ({ checkout: { sessions: { create: async (request, options) => { stripeRequest = request; stripeOptions = options; return { id: 'cs_test_1', livemode: false, url: 'https://checkout.stripe.com/test_1' }; } } } }) }, async url => {
+    const response = await post(url, '/api/billing/checkout', { product: 'credits25', orderId: operationId, amount: 1, userId: 'foreign', success_url: 'https://evil.example' });
+    assert.equal(response.status, 200); assert.equal((await response.json()).fulfillment, true);
+    assert.equal(orderArgs.p_user, accountId); assert.equal(orderArgs.p_id, operationId);
+    assert.equal(stripeRequest.line_items[0].price_data.unit_amount, 12345);
+    assert.equal(stripeRequest.success_url, 'http://localhost:5173/?checkout=test-success');
+    assert.equal(stripeOptions.idempotencyKey, `traza-test-${operationId}`);
+  });
+});
+
+test('AI reserves then captures credits once and replays saved output without a second provider call', async () => {
+  let output, providerCalls = 0; const stages = [];
+  await withServer({ env: commercialEnv, fetchImpl: async (url, options) => {
+    if (url.includes('/auth/')) return json({ id: accountId });
+    if (url.endsWith('/reserve_ai_budget')) return json({status:'held',replayed:false});
+    if (url.endsWith('/settle_ai_budget')) return json({status:'captured'});
+    if (url.endsWith('/reserve_credits')) { stages.push('reserve'); return json(output ? { replayed: true, status: 'captured', result: output } : { replayed: false, status: 'held' }); }
+    if (url.endsWith('/settle_credits')) { const args = JSON.parse(options.body); stages.push('capture'); assert.equal(args.p_capture, true); output = args.p_result; return json({ status: 'captured', result: output }); }
+    providerCalls++; stages.push('provider'); return json({ status: 'completed', output: [{ content: [{ type: 'output_text', text: JSON.stringify(requirements) }] }] });
+  } }, async url => {
+    const first = await post(url, '/api/interpret', { prompt: 'Casa con medidas', operationId });
+    const second = await post(url, '/api/interpret', { prompt: 'Casa con medidas', operationId });
+    assert.equal(first.status, 200); assert.equal(second.status, 200); assert.deepEqual(await first.json(), await second.json());
+    assert.equal(providerCalls, 1); assert.deepEqual(stages, ['reserve', 'provider', 'capture', 'reserve']);
+  });
+});
+
+test('failed AI releases a reservation and insufficient balance makes no provider call', async () => {
+  let release, providerCalls = 0;
+  await withServer({ env: commercialEnv, fetchImpl: async (url, options) => {
+    if (url.includes('/auth/')) return json({ id: accountId });
+    if (url.endsWith('/reserve_ai_budget')) return json({status:'held',replayed:false});
+    if (url.endsWith('/settle_ai_budget')) { const args = JSON.parse(options.body); assert.equal(args.p_estimated_micros, 131500); return json({status:'captured'}); }
+    if (url.endsWith('/reserve_credits')) return json({ replayed: false, status: 'held' });
+    if (url.endsWith('/settle_credits')) { release = JSON.parse(options.body); return json({ status: 'released' }); }
+    providerCalls++; return new Response('', { status: 500 });
+  } }, async url => {
+    assert.equal((await post(url, '/api/interpret', { prompt: 'Casa con medidas', operationId })).status, 502);
+    assert.equal(release.p_capture, false); assert.equal(release.p_operation, operationId); assert.equal(providerCalls, 1);
+  });
+  await withServer({ env: commercialEnv, fetchImpl: async url => {
+    if (url.includes('/auth/')) return json({ id: accountId });
+    assert.ok(url.endsWith('/reserve_credits'));
+    return new Response(JSON.stringify({ message: 'INSUFFICIENT_CREDITS' }), { status: 400 });
+  } }, async url => assert.equal((await post(url, '/api/interpret', { prompt: 'Casa con medidas', operationId })).status, 402));
+});
+
+test('commercial signed webhook passes verified ownership and payment data into one SQL transaction', async () => {
+  let transaction;
+  const event = { id: 'evt_test_1', type: 'checkout.session.completed', livemode: false, data: { object: { id: 'cs_test_1', metadata: { order_id: operationId }, client_reference_id: accountId, amount_total: 9900, currency: 'mxn', payment_status: 'paid' } } };
+  await withServer({ env: commercialEnv, fetchImpl: async (url, options) => { assert.ok(url.endsWith('/apply_test_billing_event')); transaction = JSON.parse(options.body); return json({ received: true, fulfillment: true, testMode: true }); }, stripeFactory: () => ({ webhooks: { constructEvent: () => event } }) }, async url => {
+    const response = await post(url, '/api/billing/webhook', {});
+    assert.equal(response.status, 200); assert.equal((await response.json()).fulfillment, true);
+    assert.equal(transaction.p_context.userId, accountId); assert.equal(transaction.p_context.orderId, operationId); assert.deepEqual(transaction.p_event, event);
+  });
+});
+
+test('commercial AI requires a daily monetary budget even when all other credentials are present', () => {
+  assert.equal(configuration({...commercialEnv, AI_DAILY_BUDGET_USD:''}).status.ai,false);
+  assert.equal(configuration({...commercialEnv, AI_DAILY_BUDGET_USD:'-1'}).status.configured.dailyBudget,false);
+  assert.equal(configuration({...commercialEnv, AI_DAILY_BUDGET_USD:'NaN'}).status.ai,false);
+});
+
+test('global monetary exhaustion releases credits without making a provider call', async () => {
+  const calls=[]; let creditRelease;
+  await withServer({env:commercialEnv,fetchImpl:async (url,options)=>{
+    calls.push(url);
+    if(url.includes('/auth/'))return json({id:accountId});
+    if(url.endsWith('/reserve_credits'))return json({status:'held',replayed:false});
+    if(url.endsWith('/reserve_ai_budget')) {
+      const args=JSON.parse(options.body); assert.equal(args.p_daily_micros,10000000);assert.equal(args.p_max_micros,131500);assert.equal(args.p_user,accountId);
+      return json({status:'exhausted',replayed:false});
+    }
+    if(url.endsWith('/settle_credits')) {creditRelease=JSON.parse(options.body);return json({status:'released'});}
+    throw new Error('Unexpected provider call');
+  }},async url=>{
+    const response=await post(url,'/api/interpret',{prompt:'Casa con medidas',operationId});
+    assert.equal(response.status,429);assert.equal(creditRelease.p_capture,false);
+    assert.ok(calls.every(call=>!call.includes('api.openai.com')));
+  });
+});
+
+test('successful provider usage settles estimated USD while failed outputs still count provider spending', async () => {
+  for(const invalid of [false,true]) {
+    let moneyCapture,creditSettlement;
+    await withServer({env:commercialEnv,fetchImpl:async (url,options)=>{
+      if(url.includes('/auth/'))return json({id:accountId});
+      if(url.endsWith('/reserve_credits')||url.endsWith('/reserve_ai_budget'))return json({status:'held',replayed:false});
+      if(url.endsWith('/settle_ai_budget')) {moneyCapture=JSON.parse(options.body);return json({status:'captured'});}
+      if(url.endsWith('/settle_credits')) {creditSettlement=JSON.parse(options.body);return json({status:creditSettlement.p_capture?'captured':'released'});}
+      return json({status:'completed',usage:{input_tokens:100,output_tokens:50},output:[{content:[{type:'output_text',text:JSON.stringify(invalid?{bad:true}:requirements)}]}]});
+    }},async url=>{
+      const response=await post(url,'/api/interpret',{prompt:'Casa con medidas',operationId});
+      assert.equal(response.status,invalid?502:200);assert.equal(moneyCapture.p_estimated_micros,150);
+      assert.equal(creditSettlement.p_capture,!invalid);
+    });
+  }
 });

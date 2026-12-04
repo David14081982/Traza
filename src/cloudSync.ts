@@ -36,7 +36,7 @@ export function parseCloudSnapshot(row: CloudProject, requestedId: string): Clou
 }
 
 /** Only revisions successfully saved or explicitly imported become the editing base. */
-export function createCloudSync(accountId: string, deps: CloudSyncDependencies = defaults) {
+export function createCloudSync(accountId: string, deps: CloudSyncDependencies = defaults, projectLimit = 1) {
   if (!accountId) throw new Error('Inicia sesión antes de sincronizar.');
   const assertAccount = async () => {
     if (await deps.getAccountId() !== accountId) throw new Error('La sesión cambió. Vuelve a abrir tu cuenta antes de sincronizar.');
@@ -74,7 +74,7 @@ export function createCloudSync(accountId: string, deps: CloudSyncDependencies =
       const project = parseProject(snapshot.project);
       if (!Number.isSafeInteger(snapshot.revision) || snapshot.revision < 1) throw new Error('Versión en la nube inválida.');
       const existing = localProjects.some(local => local.id === project.id);
-      if (localProjects.some(local => local.id !== project.id)) throw new Error('Gratis permite 1 proyecto activo en este dispositivo. Exporta y elimina el anterior antes de importar otro.');
+      if (!existing && localProjects.length >= projectLimit) throw new Error('Gratis permite 1 proyecto activo en este dispositivo. Exporta y elimina el anterior antes de importar otro.');
       if (existing && !replaceExisting) throw new Error('Confirma que deseas sustituir la copia local por esta versión.');
       await onImport(project);
       await assertAccount();

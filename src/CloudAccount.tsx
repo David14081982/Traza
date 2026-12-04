@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { Cloud, Download, LogOut, RefreshCw, Upload } from 'lucide-react';
+import {getSetting,setSetting,getLocalProjectLimit,resetProjectAllowance,syncAllowanceAccount} from './storage';
+import {autosaveKey} from './CloudAutosave';
+import CloudHistory from './CloudHistory';
 import type { Project } from './engine';
 import { createCloudSync, type CloudSnapshot } from './cloudSync';
 import { cloudConfigured, getCloudClient, getSession, listCloudProjects, resetPassword, signIn, signOut, signUp, updatePassword, type CloudProject } from './services';
@@ -21,6 +24,9 @@ function messageOf(error: unknown) {
 const dateLabel = (date: string) => Number.isFinite(Date.parse(date)) ? new Date(date).toLocaleString('es-MX') : 'Fecha no disponible';
 
 export default function CloudAccount({ projects, onImport, onNotice }: CloudAccountProps) {
+  const [projectLimit,setProjectLimit]=useState(1);
+  useEffect(()=>{const refresh=()=>{void getLocalProjectLimit().then(setProjectLimit);};refresh();window.addEventListener('traza-entitlement',refresh);return()=>window.removeEventListener('traza-entitlement',refresh);},[]);
+  const [autoSync,setAutoSync]=useState(false);
   const [session, setSession] = useState<Session | null>(null);
   const [checking, setChecking] = useState(cloudConfigured);
   const [mode, setMode] = useState<AccountMode>('signin');
@@ -42,6 +48,7 @@ export default function CloudAccount({ projects, onImport, onNotice }: CloudAcco
   const accountRef = useRef('');
   const accountId = session?.user.id ?? '';
   accountRef.current = accountId;
+  useEffect(()=>{let alive=true;if(accountId)void getSetting(autosaveKey(accountId),false).then(v=>{if(alive)setAutoSync(v);});else setAutoSync(false);return()=>{alive=false;};},[accountId]);
 
   useEffect(() => {
     if (!cloudConfigured) return;
@@ -52,6 +59,7 @@ export default function CloudAccount({ projects, onImport, onNotice }: CloudAcco
       const { data } = client.auth.onAuthStateChange((event, current) => {
         if (!alive) return;
         setSession(current);
+        void syncAllowanceAccount(current?.user.id??'');
         if (event === 'PASSWORD_RECOVERY') setRecovery(true);
         if (event === 'SIGNED_OUT') { setRecovery(false); setPending(null); }
       });
@@ -85,7 +93,7 @@ export default function CloudAccount({ projects, onImport, onNotice }: CloudAcco
     finally { busyRef.current = false; setBusy(false); }
   }
   const existing = pending ? projects.some(project => project.id === pending.project.id) : false;
-  const slotOccupied = pending ? projects.some(project => project.id !== pending.project.id) : false;
+  const slotOccupied = pending ? !projects.some(project=>project.id===pending.project.id)&&projects.length>=projectLimit : false;
 
   if (!cloudConfigured) return <div className="form-card"><Cloud aria-hidden="true"/><h2>Sincronización en la nube</h2><p>Tu proyecto se guarda en este dispositivo y puedes exportarlo como copia de seguridad.</p><div className="notice"><strong>Nube aún no conectada</strong><p>El registro, la recuperación de cuenta y la sincronización estarán disponibles cuando se configure el servicio. Puedes seguir diseñando sin cuenta.</p></div><button className="secondary full" disabled>Iniciar sesión · no disponible</button></div>;
 
@@ -115,7 +123,8 @@ export default function CloudAccount({ projects, onImport, onNotice }: CloudAcco
       <div className="inline-actions"><button className="text-button" type="button" disabled={busy} onClick={() => { setMode(mode === 'signin' ? 'signup' : 'signin'); setError(''); }}>{mode === 'signin' ? 'Crear una cuenta' : 'Ya tengo una cuenta'}</button>{mode !== 'recover' && <button className="text-button" type="button" disabled={busy} onClick={() => { setMode('recover'); setError(''); }}>Olvidé mi contraseña</button>}</div>
     </form>}
     {session && <>
-      <div className="settings-row"><div><strong>Sesión iniciada</strong><span style={{ overflowWrap: 'anywhere' }}>{session.user.email}</span></div><button className="secondary small" disabled={busy} onClick={() => void run(async () => { await signOut(); setSession(null); setPending(null); inform('Sesión cerrada. Tu proyecto local sigue guardado.'); })}><LogOut size={16}/>Salir</button></div>
+      <label className="checkbox-row"><input type="checkbox" checked={autoSync} onChange={event=>{const value=event.target.checked;void setSetting(autosaveKey(accountId),value).then(()=>{setAutoSync(value);window.dispatchEvent(new Event('traza-sync-preferences'));}).catch(e=>setError(messageOf(e)));}}/>Guardar automáticamente una copia en mi cuenta</label>
+      <div className="settings-row"><div><strong>Sesión iniciada</strong><span style={{ overflowWrap: 'anywhere' }}>{session.user.email}</span></div><button className="secondary small" disabled={busy} onClick={() => void run(async () => { await signOut(); await resetProjectAllowance(); setSession(null); setPending(null); inform('Sesión cerrada. Tu proyecto local sigue guardado.'); })}><LogOut size={16}/>Salir</button></div>
       {recovery && <form onSubmit={event => { event.preventDefault(); void run(async () => {
         if (newPassword !== passwordAgain) throw new Error('Las contraseñas no coinciden.');
         await updatePassword(newPassword); setRecovery(false); setNewPassword(''); setPasswordAgain('');
@@ -129,11 +138,11 @@ export default function CloudAccount({ projects, onImport, onNotice }: CloudAcco
       <section aria-label="Proyectos en la nube" style={{ display: 'grid', gap: 12 }}><div className="section-heading"><h3>En tu cuenta</h3><button className="icon-button" aria-label="Actualizar proyectos en la nube" disabled={busy || listing} onClick={() => void refresh()}><RefreshCw size={18}/></button></div>
         {listing && <p role="status">Consultando tus proyectos…</p>}{listError && <div className="notice error-text" role="alert">{listError}</div>}
         {!listing && !listError && remote.length === 0 && <p>Aún no hay proyectos guardados en tu cuenta.</p>}
-        {remote.map(row => <div className="settings-row" key={row.id}><div><strong>{row.name}</strong><span>Versión {row.revision} · {dateLabel(row.updated_at)}</span></div><button className="secondary small" disabled={busy} onClick={() => void run(async () => { const snapshot = await createCloudSync(accountId).preview(row.id); setPending(snapshot); setReplace(false); })}><Download size={16}/>Cargar</button></div>)}
+        {remote.map(row => <div className="settings-row" key={row.id}><div><strong>{row.name}</strong><span>Versión {row.revision} · {dateLabel(row.updated_at)}</span></div><button className="secondary small" disabled={busy} onClick={() => void run(async () => { const snapshot = await createCloudSync(accountId).preview(row.id); setPending(snapshot); setReplace(false); })}><Download size={16}/>Cargar</button><CloudHistory projectId={row.id} onImport={onImport}/></div>)}
       </section>
       {pending && <section className="notice" aria-label="Confirmar versión de la nube" style={{ display: 'grid', gap: 12 }}><h3>Revisa antes de guardar</h3><p><strong>{pending.project.name}</strong> · versión {pending.revision}<br/>{pending.project.plot.width} × {pending.project.plot.depth} m · {pending.project.rooms.length} espacios · {pending.project.levels.length} niveles<br/>{dateLabel(pending.updatedAt)}</p>
         {slotOccupied ? <p>Ya tienes otro proyecto local. Exporta y elimina el anterior para liberar el espacio del plan Gratis. Esta descarga todavía no ha cambiado nada.</p> : existing ? <><p>Esta acción sustituirá el contenido actual de tu copia local. Exporta primero los cambios que quieras conservar.</p><label style={{ flexDirection: 'row', alignItems: 'center' }}><input type="checkbox" style={{ width: 18, minWidth: 18 }} checked={replace} onChange={event => setReplace(event.target.checked)} disabled={busy}/>Confirmo que quiero sustituir mi copia local.</label></> : <p>Se guardará esta versión en el dispositivo para abrirla y editarla.</p>}
-        <div className="inline-actions"><button className="button small" disabled={busy || slotOccupied || (existing && !replace)} onClick={() => void run(async () => { await createCloudSync(accountId).importSnapshot(pending, projects, replace, onImport); setPending(null); inform('Versión de la nube guardada en este dispositivo.'); })}>Guardar esta versión</button><button className="secondary small" disabled={busy} onClick={() => setPending(null)}>Cancelar</button></div>
+        <div className="inline-actions"><button className="button small" disabled={busy || slotOccupied || (existing && !replace)} onClick={() => void run(async () => { await createCloudSync(accountId,undefined,projectLimit).importSnapshot(pending, projects, replace, onImport); setPending(null); inform('Versión de la nube guardada en este dispositivo.'); })}>Guardar esta versión</button><button className="secondary small" disabled={busy} onClick={() => setPending(null)}>Cancelar</button></div>
       </section>}
     </>}
   </div>;

@@ -10,29 +10,30 @@
     "test": "vitest run src",
     "test:e2e": "playwright test",
     "server": "node --env-file-if-exists=.env server/index.mjs",
-    "test:server": "node --test server/server.test.mjs"
+    "test:server": "node --test --test-concurrency=1 server/server.test.mjs server/database.test.mjs server/cost-budget.test.mjs"
   },
   "dependencies": {
-    "react": "^19.2.0",
-    "react-dom": "^19.2.0",
-    "three": "^0.183.0",
-    "lucide-react": "^0.468.0",
-    "idb": "^8.0.3",
     "@fontsource/manrope": "^5.2.0",
     "@supabase/supabase-js": "^2.90.0",
-    "stripe": "^20.1.0"
+    "idb": "^8.0.3",
+    "lucide-react": "^0.468.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "stripe": "^20.1.0",
+    "three": "^0.183.0"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.1",
+    "@playwright/test": "^1.58.0",
+    "@types/node": "^24.0.0",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
     "@types/three": "^0.183.0",
-    "@types/node": "^24.0.0",
     "@vitejs/plugin-react": "^5.1.0",
     "typescript": "~5.9.3",
     "vite": "^7.3.0",
     "vite-plugin-pwa": "^1.2.0",
-    "vitest": "^4.0.0",
-    "@playwright/test": "^1.58.0"
+    "vitest": "^4.0.0"
   },
   "overrides": {
     "workbox-build": {
