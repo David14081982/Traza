@@ -1,58 +1,66 @@
-﻿# TRAZA — estado de implementación
+# TRAZA — estado de implementación
 
-Actualizado: 2026-12-04. Aplicación independiente en `traza-app`; `../Traza-proyecto` permanece intacto. Prioridad: fidelidad visual, geometría real compartida 2D/3D, validación honesta y móvil.
+Actualizado: 2026-12-04. Trabajo exclusivo en `traza-app`. Continuación desde `cc98802`; bloques nuevos: `5dc168d` (planificación, normativa parcial y 3D), `26232dd` (nube, reconocimiento y comercial TEST); cierre de programa medido y PWA en el commit más reciente. Prototipo `../Traza-proyecto` conservado intacto; no se modificaron otros proyectos. Mantener este único archivo de estado.
 
-## Ejecución
+## Ejecución y estado externo
 
-Requiere Node 24. En PowerShell: `npm.cmd install`, `npm.cmd run dev`. URL desarrollo: http://localhost:5173. Entrega de producción local actualmente disponible: http://localhost:4173; misma red: http://192.168.1.76:4173 (sujeto al firewall). Servidor opcional: `npm.cmd run server` (127.0.0.1:8787). Compilación: `npm.cmd run build`; producción local: `npm.cmd run preview`. La PWA/offline se verifica sobre producción, no Vite dev. No hay despliegue remoto.
+Node 24. PowerShell: `npm.cmd run dev` → http://localhost:5173; `npm.cmd run build` y `npm.cmd run preview` → http://localhost:4173. API opcional `npm.cmd run server`, loopback 8787. La PWA se verifica sobre producción, no Vite dev. No existe despliegue público. HTTPS es necesario fuera de localhost para instalar y usar service workers.
 
-## Funcional comprobado
+Supabase, OpenAI y Stripe no están conectados ni se han probado con cuentas reales. No se activaron servicios pagados ni se generaron cobros. Todas las banderas de proveedores permanecen OFF. La configuración y las migraciones pertenecen exclusivamente a un proyecto nuevo/dedicado TRAZA.
 
-- Catálogo de 18 categorías y variantes extraídas del original; imágenes, Manrope, paleta, navegación, favoritos, comparación y flujo terreno → descripción → editor.
-- Generador determinista local: caso 14×18 m / departamentos 4×7 m produce 6 unidades con baño, cocina y paso común (19 espacios). Evalúa orientación alternativa cuando la inicial no cabe; no demuestra máximo global. Viviendas respetan cantidades numéricas/en español (hasta 6 recámaras y 4 baños) y medidas explícitas de esos espacios; cocina, estancia-comedor y circulación conectadas. Rechaza programas no soportados sin omitirlos silenciosamente. Otras tipologías conservan referencias, no generadores especializados.
-- Boceto manual funcional: cámara/carga JPEG, PNG o WebP; normalización local a máximo 1600 px; calibración mediante segmento de longitud conocida, origen del terreno, trazado rectangular y confirmación individual de cotas y altura antes de guardar. Cambiar una cota invalida su confirmación. Imagen de referencia opcional en 2D, incluida en JSON e IndexedDB. Sin llamadas externas ni reconocimiento automático; puertas/ventanas se añaden en el editor.
-- Modelo central en metros, niveles, habitaciones, paredes derivadas, puertas, ventanas, pisos, cubiertas y mobiliario. SVG 2D y Three.js 3D usan los mismos datos y segmentación de muros con huecos reales.
-- Selección, arrastre con ajuste 10 cm, edición numérica, color, duplicación, rotación, borrado, puertas/ventanas, objetos, niveles, deshacer/rehacer. 3D orbital bajo demanda.
-- Validación de dimensiones, límites, superposición, puertas sin conexión, espacios inaccesibles, aberturas y colisiones de muebles. Reglas geométricas; no dictamen de habitabilidad, estructura ni normativa.
-- IndexedDB: autoguardado, recuperación desde Proyectos y últimas 30 versiones. Exportación/importación JSON editable y exportación de revisión. Importaciones malformadas rechazadas. Gratis limita a un proyecto local activo.
-- Precios originales visibles (199/499/1299 MXN, anual -20%, proyecto399, paquetes99/299/699); operaciones locales sin consumo. No se inventan saldos ni pagos.
+## Funciona localmente
 
-## Validación ejecutada
+- Catálogo original de 18 categorías, recursos de Claude, Manrope, paleta magenta, favoritos, comparaciones y flujo terreno → descripción → editor conservados.
+- Generación acotada por restricciones: departamentos con galerías o patio central, locales con estacionamiento y maniobra, viviendas con cantidades y medidas, contención en parcelas cóncavas, propuestas de planta alta que conservan exactamente la planta baja. Hasta tres alternativas editables. No se demuestra máximo global.
+- Caso 14×18 m / departamentos 4×7 m: seis unidades. El flujo original conserva sus 19 espacios; las nuevas alternativas representan los pasos abiertos como áreas del terreno. Terreno/solar/lote explícitos en el texto prevalecen sobre el formulario; las dimensiones de unidades se interpretan por separado. Contradicciones con un polígono o construcción existente se rechazan.
+- Programa a medida: nombres, cantidades y dimensiones arbitrarias de 1–12 espacios; busca particiones con circulación común, dos orientaciones y traslaciones. Conserva todos los espacios o rechaza la propuesta completa. Revisa las medidas ausentes/ambiguas antes de generar. Búsqueda limitada a 512 candidatos ordenados; dimensiones entre ejes y supuestos visibles.
+- Parcelas poligonales editables, patios, estacionamientos y reservas de escalera. Mejora de aberturas solo en caras exteriores con espacio libre comprobado; no promete caudal, ventilación reglamentaria ni permiso para abrir colindancias.
+- Modelo en metros compartido por SVG 2D, Three.js 3D y GLB. Habitaciones rectangulares, muros de 12 cm con huecos reales, niveles, cubiertas, puertas y ventanas. Edición numérica/arrastre, rotación, duplicación, objetos, materiales, deshacer/rehacer.
+- 3D: texturas procedurales, materiales, sombras opcionales, mobiliario dimensional (sofá, cama, mesa, árbol, automóvil), vista aérea/fachada, corte horizontal y recorrido con colisiones. Modo ligero inicial en móvil, carga diferida y renderizado bajo demanda. No es render fotorrealista.
+- Validación geométrica: medidas, espesor de muros, contención real en parcela, colisiones, aberturas, conectividad y accesos. Planta alta advierte acceso vertical y estructura pendientes.
+- Boceto manual: cámara/archivo, normalización, calibración de escala, trazado rectangular y cotas confirmadas, imagen persistida. No usa IA ni consume créditos.
+- PWA instalable/offline y aviso de actualización que guarda el editor antes de activar; fallo de guardado impide la recarga.
+- Guardado automático IndexedDB, recuperación local, últimas 30 versiones, JSON editable, SVG, GLB y reporte de revisión. Cuota local Gratis de un proyecto; caché temporal por cuenta de la cuota comercial. La autoridad para nube y créditos es el servidor.
 
-- TypeScript y compilación Vite/PWA aprobados.
-- 66 pruebas unitarias (`npm.cmd test`): 51 del motor, 4 de calibración/trazado y 11 de sincronización con dependencias sustituidas. Incluyen cantidades/dimensiones del programa, rechazo de tipologías/programas no soportados, aperturas, conectividad, espesor de muros, imágenes importadas y conflictos de revisiones por cuenta. Medición previa del caso de 19 espacios: 20 ciclos de validación/geometría en 176 ms en esta computadora; no es una medición en teléfono físico.
-- 12 pruebas del servidor (`node --test server/server.test.mjs`), con proveedores sustituidos en pruebas; ninguna llamada pagada.
-- 4 E2E Edge desktop1440×900 / móvil390×844: creación, edición, undo/redo, WebGL/cubiertas, validación, JSON y persistencia tras recarga. Sin errores JS ni overflow. No carga Three al explorar.
-- Capturas reales en `test-results/` (no versionadas). Comparación visual contra tokens, composición y recursos del original.
-- Segundo pase E2E: 4/4 aprobados tras correcciones móviles y renderizado bajo demanda. Three.js no reconstruye la escena al cambiar panel/selección y deja de dibujar cuando no hay cambios.
-- PWA de producción final: 3/3 pruebas aprobadas, con manifest/iconos, service worker, carga diferida de 3D incluso en caché, recarga offline, edición/guardado/3D/JSON sin internet, favoritos, comparación, límite Gratis e importación. Terreno 3×6 con solicitud de departamentos 4×7: rechazo explícito y cero proyectos guardados. Offline 3D requiere haber abierto esa vista con conexión primero.
-- Continuación: 4/4 E2E adicionales aprobados (vivienda solicitada y boceto en escritorio/móvil). Trazado 4×8 m calibrado, confirmaciones obligatorias y reinicio de confirmación al editar, ausencia de solicitudes API, 3D, exportación/importación JSON y recarga con imagen conservada. Capturas inspeccionadas en `artifacts/continuation-tests`; sin desbordamiento horizontal ni errores JS. Nueva pasada PWA de producción: 3/3 aprobados.
-- Total: 89 pruebas aprobadas (66 unitarias, 12 servidor, 4 E2E originales, 4 nuevos y 3 PWA). Compilación TypeScript/Vite/PWA y `git diff --check` aprobados. Aplicación local HTTP 200; API `/api/status` comprobada con todos los proveedores externos desactivados.
-- `npm audit`: cero vulnerabilidades. Retiradas dependencias sin uso y corregida cadena de herramientas Workbox mediante versiones verificadas de glob/minimatch.
-- Comparación SHA-256 con ZIP original: 223 archivos idénticos, ninguno modificado. Tres archivos `com1.py`, `com2.py`, `com3.py` no pudieron leerse por restricciones/nombres reservados de Windows; no se intentó modificarlos. ZIP original intacto.
+## Reconocimiento e integraciones implementadas, pendientes de conexión real
 
-## Integraciones preparadas, no verificadas externamente
+- API multimodal Responses con esquema estricto: habitaciones, muros, puertas, ventanas, dimensiones y anotaciones. Resultado normalizado → escala escrita verificable o calibración manual → revisión de ambigüedades/alturas → proyecto editable 2D/3D. Muros diagonales o detecciones incompatibles se señalan; no se inventa su conversión. Pruebas usan fixtures explícitos, no reconocimiento real.
+- Interpretación de texto conectada al programa métrico editable. Medidas y observaciones del proveedor se revisan antes de convertir; relaciones especiales quedan señaladas como no resueltas.
+- Supabase: registro/sesión/recuperación, proyectos, autoguardado opcional, sincronización con revisión optimista, conflictos, versiones y recuperación. Recuperar una versión desactiva autoguardado remoto para evitar sobrescribir la nube.
+- Fotos en bucket privado por propietario/proyecto/SHA-256; SQL guarda metadatos, no base64. Verifica hash, propietario y tamaño al recuperar; 100 versiones con la misma foto comparten una descarga por consulta.
+- RLS y operaciones transaccionales ejecutadas sobre PostgreSQL/WASM local con roles auth/storage de prueba. Eso no acredita Supabase alojado, JWT/PostgREST reales ni concurrencia de varias conexiones.
+- Comercial exclusivamente TEST: Gratis/Plus/Profesional/Equipos, proyecto individual de 90 días, paquetes de créditos, 30 de bienvenida, límites, reservas/capturas/liberaciones, vencimiento, historial, órdenes y webhooks idempotentes. Suscripción anual entrega créditos mensualmente, no todo el año por adelantado.
+- Panel de cuenta, checkout TEST, cancelación de renovación, administración protegida por rol de base de datos, precios y auditoría. Cambio de precios afecta órdenes futuras; no cambia suscripciones existentes.
+- Control de costo estimado por operación y presupuesto global diario UTC transaccional en microUSD. Reservas cuentan antes de llamar al proveedor. Si ya se llamó al proveedor y no hay usage confiable, se contabiliza el máximo conservador; liberar créditos no equivale a reembolsar dinero del proveedor. Son estimaciones, no facturas.
 
-`.env.example` documenta Supabase, OpenAI y Stripe TEST. `supabase/schema.sql` incluye RLS, proyectos/versiones, guardado atómico con revisión y bucket privado. `CloudAccount` incorpora registro, sesión, recuperación/cambio de contraseña y subida/descarga manual; `cloudSync` controla revisiones por cuenta, conflictos y confirmación de sustitución local. Sin configuración, la UI declara nube no conectada y no realiza solicitudes. No se ha probado Supabase real. Servidor local protege origen, host, sesión, tamaño, claves y precios. AI devuelve requisitos estructurados, no geometría de boceto trazada. Desactivada por defecto; requiere autorización de costos antes de activar ENABLE_PAID_AI. Stripe rechaza claves/eventos live, verifica webhooks test y registra eventos; no concede suscripciones ni créditos.
+## Normativa de Hermosillo: alcance parcial y verificable
 
-## Limitaciones y pendientes reales
+Panel distingue geometría, criterios normativos y revisión profesional. Requiere evidencia explícita de municipio/uso, áreas netas, orientación geográfica, área efectiva de ventanas, ventilación libre, circulación y características de estacionamiento. La firma de geometría invalida la evidencia al editar.
 
-- Boceto: reconocimiento automático multimodal aún pendiente de conexión y conversión estructurada; el recorrido comprobado es trazado manual calibrado. No corrige perspectiva ni deformación de fotos. Dimensiones entre ejes y aberturas pendientes se explican en UI; no se infieren como confirmadas.
-- IA libre, materiales físicos/catálogos, terreno poligonal, muros libres, escaleras, dimensionado estructural y recorridos no implementados.
-- Modelo rectangular, muros de 12 cm centrados en límites de habitaciones; dimensiones de referencia no son cotas libres de obra. Sin retiros ni normativa aplicados. Cubiertas simples, muebles prismáticos.
-- PDF/DXF/GLB, enlaces compartidos, presupuestos y render avanzado pendientes; no habilitados como si funcionaran.
-- Auth/nube requieren credenciales y migración. No se ha ejecutado SQL ni probado RLS en servidor real. UI y coordinación probadas solo localmente/con sustitutos; sincronización manual preparada, autoguardado permanece local.
-- Créditos, reservas/reembolsos, restricciones premium, cumplimiento comercial, administración real, equipos y suscripciones pendientes. Admin es pantalla de estado, no panel con datos inventados.
-- Versiones locales limitadas por cantidad (30), no por vigencia comercial. La imagen de referencia se incluye en cada versión y puede aumentar el almacenamiento. IndexedDB puede borrarse por usuario/navegador: exportar respaldo.
-- PWA instalable exige contexto seguro: localhost o HTTPS. HTTP por IP de LAN sirve para revisar interfaz pero no garantiza instalación/offline. No se ha probado teléfono físico.
-- Normativa Hermosillo: fuente oficial https://pmt.hermosillo.gob.mx/uploads/REGLAMENTO%20CONSTRUCCION.pdf localizada; aplicación muestra no evaluado, no inventa mínimos ni artículos.
+Fuentes oficiales revisadas: [Reglamento municipal](https://pmt.hermosillo.gob.mx/uploads/REGLAMENTO%20CONSTRUCCION.pdf), [NTC-PA-2018, Boletín Oficial 03/09/2018](https://boletinoficial.sonora.gob.mx/boletin/images/boletinesPdf/2018/09/2018CCII19III.pdf), [reforma 18/05/2026](https://boletinoficial.sonora.gob.mx/boletin.php?id=405). Criterios implementados con ámbito limitado: iluminación/ventilación Art.16, circulación Art.9 y medidas de cajones Art.14.I. Patios, cantidad exigible de estacionamientos, uso de suelo/retiros y otros criterios permanecen sin evaluar cuando no hay evidencia suficiente. Ningún resultado declara cumplimiento integral ni viabilidad estructural.
 
-## Dependencias y continuación
+## Verificación final
 
-React/Vite/Three.js/lucide/idb: licencias permisivas; Three.js MIT https://threejs.org/license/. Se evaluó Konva MIT https://github.com/konvajs/konva y se eligió SVG nativo para editor rectangular accesible y menor carga. Manrope OFL. Licencias de paquetes en node_modules. Recursos del prototipo se conservan tal como fueron aportados; titularidad externa no verificada.
+- **186 pruebas aprobadas**: 118 unitarias, 40 servidor/PostgreSQL y 28 recorridos de navegador.
+- Unitarias: 9 archivos, geometría, parcelación, programa a medida, normativa, reconocimiento, sincronización, fotos privadas y colisiones 3D. JSON rectangular mantiene compatibilidad; polígonos explícitos se conservan.
+- Servidor: 23 HTTP +11 PostgreSQL comercial +6 presupuesto global diario. Proveedores sustituidos, SQL real sobre PGlite con políticas RLS. Cero llamadas pagadas. `npm.cmd run test:server` ejecuta los tres archivos en secuencia.
+- Edge escritorio1440×900/móvil390×844: 4 originales,4 continuación,6 avanzados,6 ampliación/patio/ventilación y4 programa medido. Capturas reales inspeccionadas, sin desbordamiento horizontal. Tiempo agotado bajo concurrencia resuelto al repetir el caso móvil aislado (30.7s). Un reinicio por HMR durante una edición del código afectó el boceto desktop; repetición sin cambios concurrentes aprobada (22.4s). La corrección rectangular pasó en ambos tamaños.
+- PWA producción: 4/4 aprobadas. Manifest/iconos, 3D diferido, recarga/edición/guardado/exportación offline y actualización REAL del service worker. La prueba cambia temporalmente el worker generado y restaura todos sus bytes: guardar falla deliberadamente y no se envía SKIP_WAITING; reintento guarda antes de activar/recargar y conserva el proyecto. 3D offline requiere abrirlo previamente con conexión.
+- TypeScript y build Vite/PWA finales aprobados. Precache137 recursos,2596.66KiB; Three.js150.83kB gzip separado y diferido. Perfil puntual en esta computadora: alternativas departamentos134ms, locales33ms, vivienda30ms. No es medición en teléfono físico.
+- Último npm audit: cero vulnerabilidades. Artefactos y capturas excluidos de Git, bajo `artifacts/`.
+- Original: verificación previa SHA-256 de223archivos idénticos al ZIP. No intentar leer nombres reservados Windows com1.py/com2.py/com3.py. Esta continuación no escribió fuera de TRAZA.
 
-Primer commit: `2a38ee8` (`feat: add editable local architecture app`). Segundo bloque: `fix: harden geometry and verify offline PWA`. Se añadieron advertencias visibles de revisión sin presentar geometría con advertencias como aprobada, límite Gratis atómico en IndexedDB, bloqueo de doble creación y rechazo de propuestas vacías.
+## Conexión necesaria y limitaciones restantes
 
-Tercer bloque: trazado calibrado con referencia persistente, programa residencial por cantidades/medidas y cuenta/sincronización opcional con control de conflictos. Se preserva historial local al importar una versión de nube con marca temporal nueva. Capturas y artefactos de pruebas no se versionan. No se activaron servicios pagados ni se solicitaron credenciales.
+Se necesitan en `.env` (no enviar secretos al chat):
+- URL y clave pública/publishable del proyecto Supabase dedicado TRAZA, más service role solo en servidor. Configurar redirects Auth. Aplicar en orden `supabase/schema.sql`, `commercial.sql`, `ai-budget.sql`.
+- OpenAI API key, modelo multimodal compatible, tarifas actuales y contexto máximo real del modelo, límite por operación y presupuesto diario. Activar IA requiere autorización expresa de gasto; las banderas continúan apagadas.
+- Stripe clave secreta TEST y secreto del webhook TEST. Nunca claves live. Admin se asigna desde base de datos confiable, no user_metadata.
 
-No modificar prototipo ni otros proyectos. Mantener este único documento de estado. No activar proveedores de pago sin autorización. La prueba PWA se ejecuta con `npm.cmd run test:e2e -- --config playwright.pwa.config.ts`; capturas en `artifacts/pwa-tests`. Los recorridos de vivienda y boceto se verifican con `npm.cmd run test:e2e -- --config playwright.continuation.config.ts`; capturas en `artifacts/continuation-tests`.
+Pendiente: miembros/invitaciones y espacios compartidos de Equipos (solo existe tarifa TEST); PDF/DXF, enlaces compartidos, presupuesto de obra y fotorealismo; muros arbitrarios/curvos y corrección de perspectiva de bocetos; cálculo/diseño de escaleras y estructura; normativa integral, retiros y licencia de uso del suelo; despliegue HTTPS y verificación en teléfonos físicos. No presentar estas capacidades como implementadas ni vender el estado actual como producto comercial terminado.
+
+## Continuación técnica
+
+Comandos internos: `npm.cmd test`; `npm.cmd run test:server` (HTTP y PostgreSQL local en secuencia); `npm.cmd run build`. Configs Playwright: original, continuation, advanced, planner, program y pwa. Evitar ejecutar varias suites de navegador simultáneamente en este host: produjo timeouts de carga, resueltos al aislarlas. Capturas/logs/artefactos se excluyen de Git.
+
+Dependencias: React/Vite/Three/lucide/idb y Supabase/Stripe con licencias permisivas; PGlite solo dev (Apache-2.0/PostgreSQL), Manrope OFL. Texturas procedurales propias. Recursos del prototipo conservados tal como fueron aportados; titularidad externa no verificada.

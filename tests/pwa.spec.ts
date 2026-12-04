@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import {readFile,writeFile} from 'node:fs/promises';
 
 async function createProject(page: Page) {
   await page.locator('.category-open').filter({ has: page.getByRole('heading', { name: 'Departamentos para rentar', exact: true }) }).tap();
@@ -130,4 +131,70 @@ test('an infeasible apartment request explains the dimensions and does not save 
   await page.getByRole('button', { name: 'Proyectos', exact: true }).tap();
   await expect(page.getByRole('heading', { name: 'Tu próximo espacio empieza aquí.' })).toBeVisible();
   await expect(page.locator('.project-card')).toHaveCount(0);
+});
+
+test('a real waiting service worker saves the editor before activation and survives a failed save', async ({page},testInfo) => {
+  // Change the actual generated worker, preserving every original byte even on failure.
+  // This suite has one worker: no other test can read the temporary SW concurrently.
+  const workerFile=new URL('../dist/sw.js',import.meta.url);
+  const original=await readFile(workerFile);
+  try{
+    await page.goto('/');
+    await page.evaluate(async()=>{await navigator.serviceWorker.ready;});
+    await page.reload();
+    await expect.poll(()=>page.evaluate(()=>Boolean(navigator.serviceWorker.controller))).toBe(true);
+    await createProject(page);
+    await expect(page.getByText('Guardado en este dispositivo',{exact:true})).toBeVisible();
+    await writeFile(workerFile,Buffer.concat([original,Buffer.from(`\n// TRAZA update QA ${Date.now()}\n`)]));
+    await page.evaluate(async()=>{const registration=await navigator.serviceWorker.ready;await registration.update();});
+    const notice=page.getByRole('complementary',{name:'Actualización de TRAZA'});
+    await expect(notice).toBeVisible();
+    await page.evaluate(()=>{
+      const transaction=IDBDatabase.prototype.transaction;
+      const postMessage=ServiceWorker.prototype.postMessage;
+      const probe={blocked:true,completedWrites:0,skipMessages:0,restore:()=>{IDBDatabase.prototype.transaction=transaction;ServiceWorker.prototype.postMessage=postMessage;}};
+      (window as unknown as {updateProbe:typeof probe}).updateProbe=probe;
+      IDBDatabase.prototype.transaction=function(...args:Parameters<typeof transaction>){
+        if(args[1]==='readwrite'&&probe.blocked)throw new DOMException('Almacenamiento no disponible para esta prueba','QuotaExceededError');
+        const tx=Reflect.apply(transaction,this,args) as IDBTransaction;
+        if(args[1]==='readwrite')tx.addEventListener('complete',()=>{probe.completedWrites++;});
+        return tx;
+      };
+      ServiceWorker.prototype.postMessage=function(...args:Parameters<typeof postMessage>){
+        if(args[0]?.type==='SKIP_WAITING'){
+          probe.skipMessages++;
+          sessionStorage.setItem('update-save-proof',JSON.stringify({completedWrites:probe.completedWrites,skipMessages:probe.skipMessages}));
+        }
+        Reflect.apply(postMessage,this,args);
+      };
+    });
+    await page.getByRole('textbox',{name:'Nombre del proyecto',exact:true}).fill('Cambios antes de actualizar');
+    await notice.getByRole('button',{name:'Actualizar TRAZA',exact:true}).tap();
+    await expect(notice.getByRole('alert')).toContainText('No se actualizó TRAZA');
+    expect(await page.evaluate(()=>{
+      const probe=(window as unknown as {updateProbe:{skipMessages:number}}).updateProbe;
+      return {messages:probe.skipMessages,proof:sessionStorage.getItem('update-save-proof')};
+    })).toEqual({messages:0,proof:null});
+    await expect(page.getByRole('textbox',{name:'Nombre del proyecto',exact:true})).toHaveValue('Cambios antes de actualizar');
+    await page.evaluate(()=>{(window as unknown as {updateProbe:{blocked:boolean}}).updateProbe.blocked=false;});
+    await page.getByRole('textbox',{name:'Nombre del proyecto',exact:true}).fill('Proyecto conservado tras actualizar');
+    await page.screenshot({path:testInfo.outputPath('update-before-activation-mobile.png')});
+    await Promise.all([
+      page.waitForEvent('framenavigated',frame=>frame===page.mainFrame()),
+      notice.getByRole('button',{name:'Actualizar TRAZA',exact:true}).tap(),
+    ]);
+    await expect(page.getByRole('heading',{name:'¿Qué quieres construir?'})).toBeVisible();
+    const proof=await page.evaluate(()=>JSON.parse(sessionStorage.getItem('update-save-proof')!));
+    expect(proof.completedWrites).toBeGreaterThan(0);
+    expect(proof.skipMessages).toBe(1);
+    await expect(notice).toHaveCount(0);
+    await page.getByRole('button',{name:'Proyectos',exact:true}).tap();
+    await page.getByRole('button',{name:'Abrir proyecto'}).tap();
+    await expect(page.getByRole('textbox',{name:'Nombre del proyecto',exact:true})).toHaveValue('Proyecto conservado tras actualizar');
+    const restored=JSON.parse((await projectDownload(page)).toString('utf8'));
+    expect(restored.name).toBe('Proyecto conservado tras actualizar');
+    expect(restored.rooms).toHaveLength(19);
+  }finally{
+    await writeFile(workerFile,original);
+  }
 });
