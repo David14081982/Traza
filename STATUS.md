@@ -1,6 +1,8 @@
 # TRAZA — estado funcional
 
-## Diseñador general: cualquier programa descrito - 2026-12-05 (local, sin publicar)
+## Diseñador general: cualquier programa descrito - 2026-12-05 (publicado)
+
+Publicación autorizada por el usuario: `main` 8d7f928 y `gh-pages` 488b004 (padre c9b3cd5, sin force), servido en https://david14081982.github.io/Traza/ con `assets/index-D0TcvWG7.js` (HTTP 200 a los ~21 s). Sin cambios de API ni de Supabase. Revisión de secretos sobre 184 archivos de `dist`: sin claves privadas. Comprobado en la URL pública (Edge, escritorio 1440×900 y móvil 390×844): la casa de 7 × 15 m con cochera para 2 autos se diseña sin errores JS ni recursos fallidos. La interpretación con IA real (con sesión) no se probó con una cuenta real en esta publicación.
 
 Problema: las plantillas rechazan lo que no saben representar (cochera, estudio, patio, terraza, alberca, oficinas, consultorios, dos plantas…) y el asistente mostraba «No se encontró una distribución…» sin diseñar nada. Ahora «Generar distribución editable» y «Comparar alternativas» usan primero las plantillas (sin cambios) y, si no producen resultado en un proyecto nuevo, el diseñador general `src/designer.ts`. Con sesión iniciada, la IA interpreta el texto (`/api/interpret`, en caché por descripción); sin sesión o si la IA falla, un intérprete local en español (cantidades, medidas «4x4» o «20 m2», niveles, autos, unidades de departamento). En el editor con proyecto existente las alternativas siguen siendo solo de plantilla: nunca se sustituye el proyecto por un diseño ajeno.
 
