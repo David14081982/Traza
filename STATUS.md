@@ -1,12 +1,14 @@
 # TRAZA — estado funcional
 
-## Migración a GitHub Pages — 2026-12-04
+## GitHub Pages publicado y verificado — 2026-12-04
+
+**Dirección actual: https://david14081982.github.io/Traza/**. Editor gratuito para pruebas; GitHub Pages no es alojamiento admitido para operar un SaaS comercial según https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits. No se habilitan cobros ni planes pagados.
 
 El usuario corrigió expresamente el alojamiento: quiere URL de GitHub, no de ChatGPT. Destino https://david14081982.github.io/Traza/ . Frontend adaptado a /Traza/ (recursos, manifest, SW, iconos y redirects Auth). API trasladada al Supabase exclusivo de TRAZA, función `traza-api`, reutilizando el mismo manejador y validación de sesiones. Secreto dedicado TRAZA_RUNTIME_CONFIG; no se modifican otras funciones. CORS admite exclusivamente el origen GitHub configurado. IA activa con presupuesto global existente US$3/día UTC, Stripe apagado. Build con `npm run build:pages`; API con `npm run build:edge` y `node scripts/deploy-edge.mjs` (requiere entorno privado autorizado).
 
-28 pruebas de API/CORS y dos de rutas aprobadas. PWA 146 recursos/2946.75 KiB; 180 archivos comprobados sin claves privadas. API alojada responde200 y preflight204 con origen exacto. Publicación GitHub y verificación de navegador en curso. El despliegue Sites anterior es histórico, no el destino elegido.
+28 pruebas de API/CORS y dos de rutas aprobadas. PWA 146 recursos/2946.75 KiB; 180 archivos comprobados sin claves privadas. API alojada responde200 y preflight204 con origen exacto. GitHub Pages publicado con HTTPS, rama gh-pages (2db68b9f41c25a2ed8f890dfcc75ee909468b25a), fuente main 179832b. Verificado en la URL pública: login real, nube, CORS, dos llamadas reales a OpenAI (texto200 y boceto200; costo estimado adicional US$0.021662), PWA instalable sin errores, distribución de 19 espacios, 2D/3D, guardado y recuperación/edición offline en móvil emulado. Cuenta temporal eliminada, gasto diario agregado conservado. Evidencias en artifacts/github-release. El frontend no contiene referencias a chatgpt.site ni depende de Sites. El despliegue Sites anterior queda histórico; no volver a publicarlo. La identidad .openai se conserva para evitar recreaciones accidentales. Los proyectos en Supabase se conservan; IndexedDB local pertenece al origen anterior y no se transfiere por cambiar de dominio.
 
-## Publicado con IA activa — 2026-12-04
+## Histórico: publicación anterior en Sites con IA activa — 2026-12-04
 
 **URL pública HTTPS:** https://traza-arquitectura.dadcorv.chatgpt.site . Publicación autorizada por el usuario, acceso público con proyectos privados mediante Supabase. Despliegue Sites exitoso del commit `65f91c60272636dc41f1b5e5fea455a4c1d34770`; identidad permanente en `.openai/hosting.json`. GitHub conserva `origin` y rama main. No recrear el Site.
 
