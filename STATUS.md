@@ -1,5 +1,18 @@
 # TRAZA — estado funcional
 
+## Render con OpenAI activo y comprobado - 2026-12-04
+
+GitHub Pages mantiene el mismo frontend y dise?o; API Supabase traza-api versi?n3 ACTIVE. ENABLE_IMAGE_ENHANCEMENT=true en .env privado y TRAZA_RUNTIME_CONFIG. Modelo gpt-image-2.6-flare, calidad high, una imagen PNG por solicitud. scripts/deploy-edge.mjs transmite las cuatro variables de im?genes y valida que la estimaci?n no supere el presupuesto global autorizado de US$3/d?a UTC. Stripe apagado y acceso gratuito. Ruta: iniciar sesi?n, abrir proyecto, 3D, Imagen con IA, describir materiales/iluminaci?n, confirmar env?o y Generar visualizaci?n. Comparaci?n original/generada y descarga PNG ya funcionan; no hay reconstrucci?n 3D desde el render ni guardado autom?tico del PNG en la biblioteca.
+
+Comprobado contra servicios reales desde la URL GitHub: dos solicitudes HTTP200 (10.1s y 10.9s). La primera comprob? un terreno vac?o por una categor?a incorrecta del script; NO acredita representaci?n arquitect?nica. La segunda us? una vivienda completa generada, valid? habitaciones presentes antes de pagar y se inspeccionaron visualmente fuente, resultado y comparaci?n m?vil. El render mejora luz/materiales, mantiene la disposici?n general pero sigue siendo interpretativo, con geometr?a visual sin certificar. Geometr?a editable guardada y mobiliario permanecieron id?nticos. Descarga igual al PNG real de OpenAI, sin errores JS ni desbordamiento en 390x844. Cuentas temporales y filas propias eliminadas; agregado diario preservado. Evidencias privadas artifacts/image-release-house/ y artifacts/image-release/; script artifacts/verify-image-release.mjs. Ocho pruebas existentes del control de gasto/API aprobadas.
+
+Costo: estimaci?n conservadora configurada de US# TRAZA — estado funcional
+ por intento, incluyendo entrada y salida; se reserva y contabiliza completa incluso tras fallos posteriores al env?o. Las dos pruebas contabilizaron US$2; NO es factura ni medici?n exacta del costo de OpenAI. La API Images no impone un techo monetario por solicitud. Tarifas consultadas: imagen entrada US$8/M, salida US$30/M, texto entrada US$5/M; estimaci?n administrativa con margen, no garant?a del proveedor. Fuentes oficiales: https://developers.openai.com/api/docs/models/gpt-image-2.6-flare y https://developers.openai.com/api/docs/pricing#image-generation . La cuenta confirma acceso al modelo. No se ampli? presupuesto ni se habilitaron cobros/hosting de pago.
+
+Al terminar: d?a UTC 2026-12-05, gasto conservador global US$2.036430, reservado US$0, disponible US$0.963570. Como un render requiere US# TRAZA — estado funcional
+ libre, otra imagen queda bloqueada hasta el siguiente reinicio UTC (2026-12-05 17:00 Hermosillo), salvo un cambio futuro autorizado de presupuesto. Texto/bocetos pueden continuar dentro del saldo. No reintentar im?genes ni reducir estimaciones solo para evadir el l?mite. No se requiere nuevo despliegue del frontend; el bot?n consulta el estado real del servidor al abrir.
+
+
 ## GitHub Pages publicado y verificado — 2026-12-04
 
 **Dirección actual: https://david14081982.github.io/Traza/**. Editor gratuito para pruebas; GitHub Pages no es alojamiento admitido para operar un SaaS comercial según https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits. No se habilitan cobros ni planes pagados.
