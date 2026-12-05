@@ -1,5 +1,7 @@
 # TRAZA — estado funcional
 
+Repositorio autorizado por el usuario: **https://github.com/David14081982/Traza**, rama `main`, remoto `origin`. Se conserva el historial de desarrollo. Antes de la primera subida se revisaron los 18 commits y 370 blobs: sin coincidencias con las credenciales privadas configuradas, sin `.env`, certificados privados ni artefactos de pruebas. `.env.example` contiene únicamente la configuración de referencia. Subir el código no despliega la aplicación ni habilita servicios o gastos.
+
 ## Instalación PWA — 2026-12-04
 
 Invitación «Instalar TRAZA» integrada debajo del buscador de Explorar, conservando el catálogo/diseño Claude y sin interrumpir el editor. Aparece en contexto seguro cuando el navegador ofrece instalación nativa o en Android/iOS con instrucciones de respaldo. «Ahora no» aplaza siete días; Perfil → Instalar TRAZA permite retomarla. Chrome/Edge usan el evento real `beforeinstallprompt` únicamente tras el clic. iPhone/iPad muestran Compartir → Agregar a Inicio en Safari; Android sin evento muestra la ruta del menú. Diálogo accesible con foco nativo y cierre Escape. No se anuncia instalada solo por aceptar: se requiere `appinstalled` o apertura standalone; en la app instalada se oculta la invitación.
