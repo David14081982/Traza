@@ -1,5 +1,17 @@
 # TRAZA — estado funcional
 
+## Publicado con IA activa — 2026-12-04
+
+**URL pública HTTPS:** https://traza-arquitectura.dadcorv.chatgpt.site . Publicación autorizada por el usuario, acceso público con proyectos privados mediante Supabase. Despliegue Sites exitoso del commit `65f91c60272636dc41f1b5e5fea455a4c1d34770`; identidad permanente en `.openai/hosting.json`. GitHub conserva `origin` y rama main. No recrear el Site.
+
+**IA activa**, local y publicada: texto y bocetos, modelo gpt-5.4-mini, presupuesto global autorizado **US$3 por día UTC**, compartido por todos los usuarios y ambas instancias. Reservas transaccionales, sin cobro al usuario, Stripe apagado. Render generativo de imágenes permanece apagado. Secretos en entorno del servidor; 182 archivos de distribución comprobados sin coincidencias con las claves privadas. No se contrataron planes de pago de alojamiento.
+
+Verificación real en HTTPS: interpretación de texto HTTP200 (dos espacios, 3.38s, estimación US$0.000886) y fotografía del boceto manuscrito HTTP200 (una habitación reconocida, 11.74s, US$0.013882). Total de esta publicación **US$0.014768 estimados**, registrado en presupuesto alojado; no es factura del proveedor. Sin respuestas simuladas ni reintentos pagos. Las limitaciones de precisión documentadas en la ronda anterior siguen vigentes: revisar medidas y geometría, no equivale a dictamen profesional.
+
+Supabase: `site_url` y redirects de retorno actualizados a HTTPS conservando direcciones anteriores y confirmación de correo. Cuenta temporal real: login, proyecto guardado y visible en navegador, API de cuenta permitida, administración denegada, acceso anónimo rechazado. Cuenta y filas temporales eliminadas; agregado diario de gasto conservado. Entrega de emails sigue sin acreditarse.
+
+Edge: diseño inspeccionado en 1440x900 y 390x844, sin errores JS ni desbordamiento; invitación de instalación visible y `Page.getInstallabilityErrors=[]` en perfil real. Manifest, SW e iconos HTTPS responden200. Prueba adicional sobre la URL pública aprobada: 19 espacios en 14x18m, vista 3D, guardado, recarga sin red, recuperación, edición y exportación JSON dimensional con controles táctiles emulados. No se instaló en un teléfono físico. Evidencias privadas en `artifacts/public-release/`; scripts excluidos de Git.
+
 Repositorio autorizado por el usuario: **https://github.com/David14081982/Traza**, rama `main`, remoto `origin`. Se conserva el historial de desarrollo. Antes de la primera subida se revisaron los 18 commits y 370 blobs: sin coincidencias con las credenciales privadas configuradas, sin `.env`, certificados privados ni artefactos de pruebas. `.env.example` contiene únicamente la configuración de referencia. Subir el código no despliega la aplicación ni habilita servicios o gastos.
 
 ## Instalación PWA — 2026-12-04
@@ -135,8 +147,8 @@ Nuevas dependencias `polygon-clipping`/`jsPDF` MIT; React/Vite/Three/lucide/idb/
 
 Referencias: [OpenAI Images](https://developers.openai.com/api/reference/resources/images/methods/edit), [claves Supabase](https://supabase.com/docs/guides/getting-started/api-keys), [Stripe TEST](https://docs.stripe.com/api/balance/balance_retrieve), [Higgsfield](https://open.higgsfield.ai/models/alibaba/qwen-image-3/edit/api-reference), [facturación Higgsfield](https://docs.higgsfield.ai/docs/concepts/billing-and-retention.md), [alternativa FAL](https://fal.ai/models/fal-ai/flux/dev/image-to-image/api), [SketchUp CAD](https://help.sketchup.com/en/sketchup/importing-and-exporting-cad-files).
 
-## Activación IA y despliegue HTTPS en curso — 2026-12-04
+## Preparación del despliegue HTTPS (completada) — 2026-12-04
 
 Usuario autorizó publicación y US$3 diarios de OpenAI para pruebas. IA y reconocimiento activos localmente; presupuesto global UTC transaccional, acceso gratuito, Stripe e imágenes generativas apagados. Modelo existente gpt-5.4-mini, razonamiento low, tarifas oficiales verificadas 0.75/4.50 USD por millón entrada/salida; reserva conservadora 0.354 USD por boceto y techo 0.40 USD por operación. No equivale a límite de facturación del proveedor.
 
-Adaptador Fetch comparte exactamente el manejador de la API Node. Dos comprobaciones de permisos/activos y 31 pruebas de servidor/presupuesto pasan. Build PWA conserva 146 recursos/2946.44 KiB. Sites registrado con identidad en `.openai/hosting.json`; secretos configurados en el servidor, nunca en el cliente. Publicación y comprobación remota todavía pendientes. `npm run build:hosted` genera dist/client y dist/server; para preview de ese formato usar `npm run preview:hosted`. El build normal conserva el formato local anterior.
+Adaptador Fetch comparte exactamente el manejador de la API Node. Dos comprobaciones de permisos/activos y 31 pruebas de servidor/presupuesto pasan. Build PWA conserva 146 recursos/2946.44 KiB. Sites registrado con identidad en `.openai/hosting.json`; secretos configurados en el servidor, nunca en el cliente. Publicación y comprobación remota completadas; ver estado actual al inicio. `npm run build:hosted` genera dist/client y dist/server; para preview de ese formato usar `npm run preview:hosted`. El build normal conserva el formato local anterior.
