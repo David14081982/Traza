@@ -13,7 +13,9 @@
     "setup:smtp": "node --env-file-if-exists=.env server/configure-smtp.mjs",
     "test:server": "node --test --test-concurrency=1 server/server.test.mjs server/database.test.mjs server/cost-budget.test.mjs server/connections.test.mjs server/image-enhancement.test.mjs server/lan.test.mjs server/admin-users.test.mjs server/configure-smtp.test.mjs",
     "lan": "node --env-file-if-exists=.env server/lan.mjs",
-    "test:functional": "playwright test --config=playwright.functional.config.ts"
+    "test:functional": "playwright test --config=playwright.functional.config.ts",
+    "build:hosted": "npm run build && node scripts/build-hosted.mjs",
+    "preview:hosted": "vite preview --host 127.0.0.1 --outDir dist/client"
   },
   "dependencies": {
     "@fontsource/manrope": "^5.2.0",
@@ -35,6 +37,7 @@
     "@types/react-dom": "^19.2.0",
     "@types/three": "^0.183.0",
     "@vitejs/plugin-react": "^5.1.0",
+    "esbuild": "0.28.2",
     "typescript": "~5.9.3",
     "vite": "^7.3.0",
     "vite-plugin-pwa": "^1.2.0",

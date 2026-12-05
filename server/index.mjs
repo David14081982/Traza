@@ -103,7 +103,7 @@ async function body(req, limit) {
   return Buffer.concat(chunks);
 }
 
-export function createServer({ env = process.env, fetchImpl = fetch, stripeFactory } = {}) {
+export function createRequestHandler({ env = process.env, fetchImpl = fetch, stripeFactory } = {}) {
   const config = configuration(env);
   const attempts = new Map();
   async function authenticate(req) {
@@ -131,13 +131,13 @@ export function createServer({ env = process.env, fetchImpl = fetch, stripeFacto
   const enhanceImage=createImageEnhancement(config,commercial,fetchImpl);
   const connections = createConnectionChecks(config, fetchImpl);
   const diagnosticAttempts = new Map();
-  return http.createServer(async (req, res) => {
+  return async (req, res) => {
     const send = (status, data) => { res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }); res.end(JSON.stringify(data)); };
     let reservation, moneyReservation, costEstimate, maximumMicros;
     let providerStarted = false;
     try {
       const route = (req.url || '').split('?')[0];
-      if (!loopback(req.socket.remoteAddress)) throw fail(403, 'Servicio disponible solo en este equipo.');
+      if (!config.production && !loopback(req.socket.remoteAddress)) throw fail(403, 'Servicio disponible solo en este equipo.');
       let host;
       try { host = new URL(`http://${req.headers.host}`).hostname; } catch { throw fail(403, 'Host no permitido.'); }
       if (!config.hosts.has(host)) throw fail(403, 'Host no permitido.');
@@ -290,7 +290,11 @@ export function createServer({ env = process.env, fetchImpl = fetch, stripeFacto
       }
       send(error.status || 500, { error: error.status ? error.message : 'No se pudo completar el servicio externo. El proyecto local sigue disponible.' });
     }
-  });
+  };
+}
+
+export function createServer(options) {
+  return http.createServer(createRequestHandler(options));
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

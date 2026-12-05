@@ -134,3 +134,9 @@ No es aún un producto comercial completamente terminado. Faltan precisión sufi
 Nuevas dependencias `polygon-clipping`/`jsPDF` MIT; React/Vite/Three/lucide/idb/Supabase/Stripe permisivas, PGlite dev Apache/PostgreSQL, Manrope OFL. Texturas propias. Titularidad externa de recursos del prototipo no verificada.
 
 Referencias: [OpenAI Images](https://developers.openai.com/api/reference/resources/images/methods/edit), [claves Supabase](https://supabase.com/docs/guides/getting-started/api-keys), [Stripe TEST](https://docs.stripe.com/api/balance/balance_retrieve), [Higgsfield](https://open.higgsfield.ai/models/alibaba/qwen-image-3/edit/api-reference), [facturación Higgsfield](https://docs.higgsfield.ai/docs/concepts/billing-and-retention.md), [alternativa FAL](https://fal.ai/models/fal-ai/flux/dev/image-to-image/api), [SketchUp CAD](https://help.sketchup.com/en/sketchup/importing-and-exporting-cad-files).
+
+## Activación IA y despliegue HTTPS en curso — 2026-12-04
+
+Usuario autorizó publicación y US$3 diarios de OpenAI para pruebas. IA y reconocimiento activos localmente; presupuesto global UTC transaccional, acceso gratuito, Stripe e imágenes generativas apagados. Modelo existente gpt-5.4-mini, razonamiento low, tarifas oficiales verificadas 0.75/4.50 USD por millón entrada/salida; reserva conservadora 0.354 USD por boceto y techo 0.40 USD por operación. No equivale a límite de facturación del proveedor.
+
+Adaptador Fetch comparte exactamente el manejador de la API Node. Dos comprobaciones de permisos/activos y 31 pruebas de servidor/presupuesto pasan. Build PWA conserva 146 recursos/2946.44 KiB. Sites registrado con identidad en `.openai/hosting.json`; secretos configurados en el servidor, nunca en el cliente. Publicación y comprobación remota todavía pendientes. `npm run build:hosted` genera dist/client y dist/server; para preview de ese formato usar `npm run preview:hosted`. El build normal conserva el formato local anterior.
