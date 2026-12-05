@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 376 444" width="376" height="444"><rect width="376" height="444" fill="#FFFFFF"/>
+<rect x="52" y="210" width="187.0" height="170" fill="#F6F4F0"/>
+<rect x="239.0" y="278" width="85.0" height="102" fill="#F6F4F0"/>
+<rect x="239.0" y="210" width="85.0" height="68" fill="#EEF1F4"/>
+<rect x="52" y="40" width="136" height="170" fill="#F6F4F0"/>
+<rect x="188" y="40" width="136" height="170" fill="#F6F4F0"/>
+<rect x="48.5" y="376.5" width="58.0" height="7" fill="#1C1B1A"/>
+<rect x="130.1" y="376.5" width="27.400000000000002" height="7" fill="#1C1B1A"/>
+<rect x="218.5" y="376.5" width="41.0" height="7" fill="#1C1B1A"/>
+<rect x="300.1" y="376.5" width="27.399999999999988" height="7" fill="#1C1B1A"/>
+<rect x="48.5" y="36.5" width="41.0" height="7" fill="#1C1B1A"/>
+<rect x="150.5" y="36.5" width="75.0" height="7" fill="#1C1B1A"/>
+<rect x="286.5" y="36.5" width="41.0" height="7" fill="#1C1B1A"/>
+<rect x="48.5" y="36.5" width="7" height="347" fill="#1C1B1A"/>
+<rect x="320.5" y="254.10000000000002" width="7" height="129.4" fill="#1C1B1A"/>
+<rect x="320.5" y="36.5" width="7" height="197.39999999999998" fill="#1C1B1A"/>
+<rect x="49.5" y="207.5" width="93.4" height="5" fill="#1C1B1A"/>
+<rect x="168.5" y="207.5" width="35.60000000000001" height="5" fill="#1C1B1A"/>
+<rect x="229.7" y="207.5" width="11.800000000000006" height="5" fill="#1C1B1A"/>
+<rect x="236.5" y="350.29999999999995" width="5" height="32.2" fill="#1C1B1A"/>
+<rect x="236.5" y="255.10000000000002" width="5" height="52.599999999999994" fill="#1C1B1A"/>
+<rect x="236.5" y="207.5" width="5" height="25.399999999999988" fill="#1C1B1A"/>
+<rect x="236.5" y="275.5" width="90.0" height="5" fill="#1C1B1A"/>
+<rect x="236.5" y="207.5" width="90.0" height="5" fill="#1C1B1A"/>
+<rect x="185.5" y="37.5" width="5" height="175" fill="#1C1B1A"/>
+<rect x="154.0" y="376" width="68.0" height="8" fill="#FFFFFF" stroke="#1C1B1A" stroke-width="1.2"/><line x1="154.0" y1="380" x2="222.0" y2="380" stroke="#1C1B1A"/>
+<rect x="256.0" y="376" width="47.60000000000001" height="8" fill="#FFFFFF" stroke="#1C1B1A" stroke-width="1.2"/><line x1="256.0" y1="380" x2="303.6" y2="380" stroke="#1C1B1A"/>
+<rect x="86.0" y="36" width="68.0" height="8" fill="#FFFFFF" stroke="#1C1B1A" stroke-width="1.2"/><line x1="86.0" y1="40" x2="154.0" y2="40" stroke="#1C1B1A"/>
+<rect x="222.0" y="36" width="68.0" height="8" fill="#FFFFFF" stroke="#1C1B1A" stroke-width="1.2"/><line x1="222.0" y1="40" x2="290.0" y2="40" stroke="#1C1B1A"/>
+<rect x="320" y="230.39999999999998" width="8" height="27.20000000000001" fill="#FFFFFF" stroke="#1C1B1A" stroke-width="1.2"/><line x1="324" y1="230.39999999999998" x2="324" y2="257.6" stroke="#1C1B1A"/>
+<path d="M103.0 380 L103.0 349.4 A30.6 30.6 0 0 1 133.6 380" fill="none" stroke="#63615D" stroke-width="1.2"/>
+<path d="M140.4 210 L140.4 240.60000000000002 A30.6 30.6 0 0 0 171.0 210" fill="none" stroke="#63615D" stroke-width="1.2"/>
+<path d="M201.60000000000002 210 L201.60000000000002 179.39999999999998 A30.6 30.6 0 0 1 232.2 210" fill="none" stroke="#63615D" stroke-width="1.2"/>
+<path d="M239.0 257.6 L211.8 257.6 A27.200000000000003 27.200000000000003 0 0 0 239.0 230.39999999999998" fill="none" stroke="#63615D" stroke-width="1.2"/>
+<text x="145.5" y="291.6" font-family="Helvetica, Arial, sans-serif" font-size="11" font-weight="700" fill="#1C1B1A" text-anchor="middle">Sala-comedor</text>
+<text x="145.5" y="305.6" font-family="Helvetica, Arial, sans-serif" font-size="10" font-weight="500" fill="#63615D" text-anchor="middle">27.5 m²</text>
+<text x="281.5" y="329.0" font-family="Helvetica, Arial, sans-serif" font-size="11" font-weight="700" fill="#1C1B1A" text-anchor="middle">Cocina</text>
+<text x="281.5" y="343.0" font-family="Helvetica, Arial, sans-serif" font-size="10" font-weight="500" fill="#63615D" text-anchor="middle">7.5 m²</text>
+<text x="281.5" y="244.0" font-family="Helvetica, Arial, sans-serif" font-size="11" font-weight="700" fill="#1C1B1A" text-anchor="middle">Baño</text>
+<text x="281.5" y="258.0" font-family="Helvetica, Arial, sans-serif" font-size="10" font-weight="500" fill="#63615D" text-anchor="middle">5.0 m²</text>
+<text x="120.0" y="125.0" font-family="Helvetica, Arial, sans-serif" font-size="11" font-weight="700" fill="#1C1B1A" text-anchor="middle">Recámara 1</text>
+<text x="120.0" y="139.0" font-family="Helvetica, Arial, sans-serif" font-size="10" font-weight="500" fill="#63615D" text-anchor="middle">20.0 m²</text>
+<text x="256.0" y="125.0" font-family="Helvetica, Arial, sans-serif" font-size="11" font-weight="700" fill="#1C1B1A" text-anchor="middle">Recámara 2</text>
+<text x="256.0" y="139.0" font-family="Helvetica, Arial, sans-serif" font-size="10" font-weight="500" fill="#63615D" text-anchor="middle">20.0 m²</text>
+<line x1="52" y1="404" x2="324" y2="404" stroke="#63615D"/><text x="188" y="399" font-family="Helvetica, Arial, sans-serif" font-size="11" font-weight="700" fill="#63615D" text-anchor="middle">8.00 m</text>
+<line x1="30" y1="380" x2="30" y2="40" stroke="#63615D"/><text x="24" y="210" font-family="Helvetica, Arial, sans-serif" font-size="11" font-weight="700" fill="#63615D" text-anchor="middle" transform="rotate(-90 24 210)">10.00 m</text>
+</svg>
