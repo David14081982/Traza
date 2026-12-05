@@ -85,7 +85,7 @@ define(['./workbox-6c4a2d52'], (function (workbox) { 'use strict';
     "revision": "9555a6fad7fda3c65760b334c4f30267"
   }, {
     "url": "index.html",
-    "revision": "7ad655b0fa0954aaf89f420f443eccbb"
+    "revision": "5ce9cd504733b194db23199be3e83471"
   }, {
     "url": "icon.svg",
     "revision": "9076a76cddd292933c13fd33ce29bda9"
@@ -96,7 +96,7 @@ define(['./workbox-6c4a2d52'], (function (workbox) { 'use strict';
     "url": "icon-192.png",
     "revision": "e8ae9b317fcd56e831e78d632d8c5d66"
   }, {
-    "url": "assets/undo-2-BMTjxnck.js",
+    "url": "assets/undo-2-yf13p8h7.js",
     "revision": null
   }, {
     "url": "assets/traza-t8.webp",
@@ -183,25 +183,25 @@ define(['./workbox-6c4a2d52'], (function (workbox) { 'use strict';
     "url": "assets/traza-01.webp",
     "revision": null
   }, {
-    "url": "assets/SketchTrace-B8y_DbRw.js",
+    "url": "assets/SketchTrace-xuN77jKF.js",
     "revision": null
   }, {
-    "url": "assets/services-DCP3ksUf.js",
+    "url": "assets/services-DDYGR-8g.js",
     "revision": null
   }, {
-    "url": "assets/ServiceConnections-S9_W2UTG.js",
+    "url": "assets/ServiceConnections-C2iI3TZt.js",
     "revision": null
   }, {
-    "url": "assets/RegulationsPanel-oGBVfNTC.js",
+    "url": "assets/RegulationsPanel-jDBkkAPH.js",
     "revision": null
   }, {
-    "url": "assets/regulations-D8cjEQag.js",
+    "url": "assets/regulations-BA_0tbkp.js",
     "revision": null
   }, {
-    "url": "assets/RecognitionReview-yIBDIFOl.js",
+    "url": "assets/RecognitionReview-fcqpsLS0.js",
     "revision": null
   }, {
-    "url": "assets/ProgramReview-EF5CWuzo.js",
+    "url": "assets/ProgramReview-D97dfAbh.js",
     "revision": null
   }, {
     "url": "assets/plano-p1.svg",
@@ -210,10 +210,10 @@ define(['./workbox-6c4a2d52'], (function (workbox) { 'use strict';
     "url": "assets/plano-lateral.svg",
     "revision": null
   }, {
-    "url": "assets/planner-DREG0noR.js",
+    "url": "assets/planner-DHtNzFi2.js",
     "revision": null
   }, {
-    "url": "assets/Plan2D-Y-5Yec_j.js",
+    "url": "assets/Plan2D-D_UAlgnD.js",
     "revision": null
   }, {
     "url": "assets/p1-render.webp",
@@ -303,40 +303,43 @@ define(['./workbox-6c4a2d52'], (function (workbox) { 'use strict';
     "url": "assets/manrope-latin-500-normal-BYYD-dBL.woff2",
     "revision": null
   }, {
-    "url": "assets/index-C_UyInYW.js",
+    "url": "assets/index-D0TcvWG7.js",
     "revision": null
   }, {
     "url": "assets/index-CjY_TIKT.css",
     "revision": null
   }, {
-    "url": "assets/ImageEnhancementPanel-B7D2MwgH.js",
+    "url": "assets/ImageEnhancementPanel-BOE3ggbQ.js",
     "revision": null
   }, {
-    "url": "assets/furnish-BZsYcLTN.js",
+    "url": "assets/furnish-AH-64n9c.js",
     "revision": null
   }, {
-    "url": "assets/FreeAccessPanel-Bs7et6by.js",
+    "url": "assets/FreeAccessPanel-DET_kolT.js",
     "revision": null
   }, {
-    "url": "assets/exports-CCBa8WiJ.js",
+    "url": "assets/exports-CMzI1dZb.js",
     "revision": null
   }, {
-    "url": "assets/ExportPanel-B1QVhdhy.js",
+    "url": "assets/ExportPanel-Cxom-aaJ.js",
     "revision": null
   }, {
-    "url": "assets/Editor-DXbPyRkx.js",
+    "url": "assets/Editor-BHVRu5CT.js",
     "revision": null
   }, {
     "url": "assets/dist-Y0rigYas.js",
     "revision": null
   }, {
-    "url": "assets/CommercialPanel-DRqHmPHH.js",
+    "url": "assets/designer-B9-PBmsD.js",
     "revision": null
   }, {
-    "url": "assets/CloudAutosave-BXdH7rlr.js",
+    "url": "assets/CommercialPanel-CGq9gfjr.js",
     "revision": null
   }, {
-    "url": "assets/CloudAccount-CTDxGTKr.js",
+    "url": "assets/CloudAutosave-BpSzCNzZ.js",
+    "revision": null
+  }, {
+    "url": "assets/CloudAccount-D3zuKsgO.js",
     "revision": null
   }, {
     "url": "assets/casa3d.webp",
@@ -495,10 +498,10 @@ define(['./workbox-6c4a2d52'], (function (workbox) { 'use strict';
     "url": "assets/c02a.webp",
     "revision": null
   }, {
-    "url": "assets/BudgetPanel-XTTl29LQ.js",
+    "url": "assets/BudgetPanel-CEZisID5.js",
     "revision": null
   }, {
-    "url": "assets/budgetExport-C72wsXFG.js",
+    "url": "assets/budgetExport-D4yWDWH3.js",
     "revision": null
   }, {
     "url": "assets/boceto-plano.webp",
@@ -510,10 +513,10 @@ define(['./workbox-6c4a2d52'], (function (workbox) { 'use strict';
     "url": "assets/boceto-foto.webp",
     "revision": null
   }, {
-    "url": "assets/AlternativesPanel-BmPXFSkI.js",
+    "url": "assets/AlternativesPanel-CWnfSEJy.js",
     "revision": null
   }, {
-    "url": "assets/AdminUsers-COj3W5Wg.js",
+    "url": "assets/AdminUsers-ZSfu6wSS.js",
     "revision": null
   }, {
     "url": "icon-192.png",
