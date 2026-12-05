@@ -1,1 +1,0 @@
-import{l as t}from"./three-C7E7YvWm.js";import{b as a,d as i}from"./model3d-BDBJovg7.js";import"./index-LQ6WDE7L.js";async function u(o){const r=a(o,{roofs:!0,textures:!0});try{const e=await new t().parseAsync(r,{binary:!0,onlyVisible:!0});if(!(e instanceof ArrayBuffer))throw Error("No se pudo generar el archivo GLB.");return e}finally{i(r)}}export{u as projectGLB};
