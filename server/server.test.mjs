@@ -313,3 +313,35 @@ test('successful provider usage settles estimated USD while failed outputs still
     });
   }
 });
+
+test('budget interpretation: strict catalog schema, engine-computed quantities, interpret credits', async () => {
+  const budget = { items: [{ concept: 'firme', quantity: null, length: 4, width: 5, height: null, count: null, params: [{ key: 'espesor', value: '10' }, { key: 'refuerzo', value: 'inventada' }], source: 'firme de 10 cm de 4x5', assumption: '', customName: null, customUnit: null, customUnitPrice: null }], spaces: [{ name: 'Cuarto', width: 4, depth: 4, height: null, count: 1, scope: 'obra_completa', doors: null, windows: null, finishes: [], source: 'cuarto de 4x4' }], questions: [], notes: [], unrecognized: [] };
+  const calls = [], kinds = [];
+  await withServer({ env: commercialEnv, fetchImpl: async (url, options) => {
+    calls.push({ url, options });
+    if (url.includes('/auth/')) return json({ id: accountId });
+    if (url.endsWith('/reserve_ai_budget')) return json({ status: 'held', replayed: false });
+    if (url.endsWith('/settle_ai_budget')) return json({ status: 'captured' });
+    if (url.endsWith('/reserve_credits')) { kinds.push(JSON.parse(options.body).p_kind); return json({ replayed: false, status: 'held' }); }
+    if (url.endsWith('/settle_credits')) return json({ status: 'captured' });
+    return json({ status: 'completed', output: [{ content: [{ type: 'output_text', text: JSON.stringify(budget) }] }] });
+  } }, async url => {
+    const response = await post(url, '/api/budget', { prompt: 'Un cuarto de 4x4 y un firme de 10 cm de 4x5', operationId });
+    assert.equal(response.status, 200);
+    const result = await response.json();
+    assert.equal(result.source, 'openai'); assert.equal(result.quantitiesFromEngine, true);
+    assert.deepEqual(result.budget.items[0].params, [{ key: 'espesor', value: '10' }]);
+    assert.match(result.budget.notes[0], /inventada/);
+    assert.deepEqual(kinds, ['interpret']);
+    const request = JSON.parse(calls.find(c => c.url.includes('openai.com')).options.body);
+    assert.equal(request.text.format.name, 'construction_budget'); assert.equal(request.text.format.strict, true); assert.equal(request.store, false);
+    assert.match(request.instructions, /No inventes precios/); assert.match(request.instructions, /malla6610/);
+  });
+  await withServer({ env: enabledEnv, fetchImpl: async u => u.includes('/auth/') ? json({ id: 'user-1' }) : json({ status: 'completed', output: [{ content: [{ type: 'output_text', text: JSON.stringify({ ...budget, items: [{ ...budget.items[0], concept: 'demolicion' }] }) }] }] }) }, async url => {
+    assert.equal((await post(url, '/api/budget', { prompt: 'Demoler un muro' })).status, 502);
+    assert.equal((await post(url, '/api/budget', { prompt: 'x' })).status, 400);
+  });
+  await withServer({ env: {}, fetchImpl: () => assert.fail('External call in disabled operation') }, async url => {
+    assert.equal((await post(url, '/api/budget', { prompt: 'Cuarto de 4x4' })).status, 503);
+  });
+});

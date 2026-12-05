@@ -2,6 +2,16 @@ import {appUrl,apiUrl} from './urls';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { parseProject, type Project, type ReferenceImage } from './engine';
 
+/** RFC 4122 v4 id. randomUUID only exists on HTTPS/localhost; getRandomValues also works on LAN over HTTP. */
+export function operationUuid(): string {
+  if (typeof globalThis.crypto?.randomUUID === 'function') return globalThis.crypto.randomUUID();
+  const b = globalThis.crypto.getRandomValues(new Uint8Array(16));
+  b[6] = (b[6] & 0x0f) | 0x40; b[8] = (b[8] & 0x3f) | 0x80;
+  const h = [...b].map(x => x.toString(16).padStart(2, '0')).join('');
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+}
+
+
 const url = import.meta.env.VITE_SUPABASE_URL as string | undefined;
 const anonKey = (import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || import.meta.env.VITE_SUPABASE_ANON_KEY) as string | undefined;
 export const cloudConfigured = Boolean(url && anonKey);
@@ -125,7 +135,7 @@ export async function uploadSketch(file: File) {
   const session = await getSession();
   if (!session) throw new Error('Inicia sesión para almacenar imágenes en la nube.');
   const ext = file.type.split('/')[1];
-  const path = `${session.user.id}/${crypto.randomUUID()}.${ext}`;
+  const path = `${session.user.id}/${operationUuid()}.${ext}`;
   const { error } = await (await getCloudClient()).storage.from('sketches').upload(path, file, { contentType: file.type, upsert: false });
   if (error) throw error;
   return path;
@@ -148,14 +158,17 @@ export type Interpretation = { requirements: ArchitecturalRequirements; source: 
 export type SketchInterpretation = { recognition: import('../server/recognition-schema.mjs').SketchRecognition; source: 'openai'; geometryValidated: false };
 async function api<T>(path: string, body?: unknown, diagnostic = false): Promise<T> {
   const session = await getSession().catch(error=>{if(!diagnostic)throw error;return null;});
-  const response = await fetch(apiUrl(path), { method: body === undefined ? 'GET' : 'POST', headers: { 'Content-Type': 'application/json', ...(session ? { Authorization: `Bearer ${session.access_token}` } : {}) }, ...(body === undefined ? {} : {body: JSON.stringify(body)}), signal: AbortSignal.timeout(path==='/api/image-enhancement'?120000:['/api/sketch','/api/interpret'].includes(path)?115000:70000) });
+  const response = await fetch(apiUrl(path), { method: body === undefined ? 'GET' : 'POST', headers: { 'Content-Type': 'application/json', ...(session ? { Authorization: `Bearer ${session.access_token}` } : {}) }, ...(body === undefined ? {} : {body: JSON.stringify(body)}), signal: AbortSignal.timeout(path==='/api/image-enhancement'?120000:['/api/sketch','/api/interpret','/api/budget'].includes(path)?115000:70000) });
   let result;
   try { result = await response.json(); } catch { throw new Error('El servidor de integraciones no está disponible.'); }
   if (!response.ok) throw new Error(result.error || 'No se pudo completar la operación.');
   return result as T;
 }
-export const interpretPrompt = (prompt: string) => api<Interpretation>('/api/interpret', { prompt, operationId: crypto.randomUUID() });
-export const analyzeSketch = (imageDataUrl: string, prompt = 'Identifica los espacios, muros, puertas, ventanas, anotaciones y medidas legibles de este boceto.') => api<SketchInterpretation>('/api/sketch', { imageDataUrl, prompt, operationId: crypto.randomUUID() });
+export const interpretPrompt = (prompt: string) => api<Interpretation>('/api/interpret', { prompt, operationId: operationUuid() });
+export type BudgetInterpretation = { budget: import('./budgetAi').AiBudget; source: 'openai'; quantitiesFromEngine: true };
+/** AI reads the budget request; quantities, materials and labor are computed locally by the engine. */
+export const interpretBudget = (prompt: string) => api<BudgetInterpretation>('/api/budget', { prompt, operationId: operationUuid() });
+export const analyzeSketch = (imageDataUrl: string, prompt = 'Identifica los espacios, muros, puertas, ventanas, anotaciones y medidas legibles de este boceto.') => api<SketchInterpretation>('/api/sketch', { imageDataUrl, prompt, operationId: operationUuid() });
 export type CommercialPrice = { product: string; name: string; amount: number; interval: 'month' | 'year' | null; credits: number; active: boolean; plan: string | null };
 export type EstimatedAiCosts = { currency:'USD'; estimated:true; daily:{day:string;limit_micros:number;reserved_micros:number;spent_micros:number}|null; operations:{id:string;user_id:string;day:string;maximum_micros:number;estimated_micros:number|null;status:'held'|'captured'|'released';estimate_basis:string;created_at:string}[] };
 export type CommercialAccount = {
@@ -178,7 +191,7 @@ export type AdminAccountDetail = {testMode:true;account:Omit<AdminAccountRow,'ba
 export const listAdminAccounts = (after:string|null=null) => api<AdminAccountsPage>('/api/admin/accounts?'+new URLSearchParams({limit:'20',...(after?{after}:{})}));
 export const getAdminAccountDetail = (userId:string,page=0) => api<AdminAccountDetail>('/api/admin/account?'+new URLSearchParams({userId,page:String(page),limit:'20'}));
 export const updateCommercialPrice = (input: {product:string;amount:number;active:boolean;reason:string}) => api<{updated:true;testMode:true}>('/api/admin/prices', input);
-export const createTestCheckout = (product: string, projectId?: string) => api<{ url: string; orderId?: string; testMode: true; fulfillment: boolean }>('/api/billing/checkout', { product, projectId, orderId: crypto.randomUUID() });
+export const createTestCheckout = (product: string, projectId?: string) => api<{ url: string; orderId?: string; testMode: true; fulfillment: boolean }>('/api/billing/checkout', { product, projectId, orderId: operationUuid() });
 export const cancelTestSubscription = () => api<{testMode:true;cancelAtPeriodEnd:true;periodEnd:string;message:string}>('/api/billing/cancel', {});
 export type ConnectionProvider = 'supabase'|'openai'|'stripe'|'higgsfield';
 export type ServiceConnection = {provider:ConnectionProvider;configured:boolean;verified:boolean;credentialVerified:boolean;state:'not_configured'|'not_checked'|'verified'|'partial'|'failed';checkedAt:string|null;stale:boolean;missingVariables:string[];checks:{id:string;state:'verified'|'failed';code?:string}[];migrations:{id:string;state:'present'|'missing'|'unknown';missingObjects:string[]}[];notes:string[]};

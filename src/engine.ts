@@ -1,5 +1,6 @@
 ﻿import { parseRegulatoryEvidence, type RegulatoryEvidence } from './regulatoryEvidence'
 import { architectureWallSegments, validateArchitecture, roomFromPolygon, simplePolygon } from './architecture'
+import { parseBudget, type Budget } from './budgetSchema'
 
 export type Wall = 'north' | 'south' | 'east' | 'west'
 export interface Opening { id: string; wall: Wall; offset: number; width: number; height: number; sill: number; edge?: number }
@@ -11,7 +12,7 @@ export interface Furniture { id: string; name: string; x: number; y: number; wid
 export interface SiteFeature { id: string; kind: 'courtyard' | 'parking' | 'landscape' | 'stair'; name: string; x: number; y: number; width: number; depth: number; level: number }
 export interface Level { id: number; name: string; elevation: number }
 export interface ReferenceImage { dataUrl: string; widthPx: number; heightPx: number; metersPerPixel: number; originX: number; originY: number }
-export interface Project { id: string; name: string; category: string; createdAt: string; updatedAt: string; plot: { width: number; depth: number; vertices?: Point[] }; rooms: Room[]; furniture: Furniture[]; levels: Level[]; notes: string[]; description: string; referenceImage?: ReferenceImage; siteFeatures?: SiteFeature[]; regulatoryEvidence?: RegulatoryEvidence; freeWalls?: FreeWall[]; stairs?: Stair[] }
+export interface Project { id: string; name: string; category: string; createdAt: string; updatedAt: string; plot: { width: number; depth: number; vertices?: Point[] }; rooms: Room[]; furniture: Furniture[]; levels: Level[]; notes: string[]; description: string; referenceImage?: ReferenceImage; siteFeatures?: SiteFeature[]; regulatoryEvidence?: RegulatoryEvidence; freeWalls?: FreeWall[]; stairs?: Stair[]; budget?: Budget }
 export interface Issue { id: string; severity: 'error' | 'warning' | 'info'; message: string; roomId?: string }
 export interface WallSegment { id: string; roomId: string; x1: number; y1: number; x2: number; y2: number; bottom: number; height: number; level: number; thickness: number; color: string }
 export interface ProjectInput { name: string; category: string; width: number; depth: number; description: string }
@@ -432,6 +433,7 @@ export function parseProject(value: unknown): Project {
   if (raw.freeWalls !== undefined) p.freeWalls = list(raw.freeWalls, 250).map(v => { const w = object(v); return { id: str(w.id), name: str(w.name), start: pointFrom(w.start), end: pointFrom(w.end), height: num(w.height), thickness: num(w.thickness), level: num(w.level), color: color(w.color), doors: list(w.doors, 40).map(openingFrom), windows: list(w.windows, 40).map(openingFrom), ...(w.material !== undefined ? { material: enumeration(w.material, ['plaster', 'brick', 'concrete', 'wood'] as const) } : {}) } })
   if (raw.stairs !== undefined) p.stairs = list(raw.stairs, 100).map(v => { const s = object(v), steps = num(s.steps); if (!Number.isInteger(steps) || steps < 2 || steps > 100) throw new Error('La escalera requiere de 2 a 100 contrahuellas enteras.'); return { id: str(s.id), name: str(s.name), x: num(s.x), y: num(s.y), width: num(s.width), depth: num(s.depth), rotation: num(s.rotation), fromLevel: num(s.fromLevel), toLevel: num(s.toLevel), steps } })
   if (raw.regulatoryEvidence !== undefined) { const evidence = parseRegulatoryEvidence(raw.regulatoryEvidence); if (evidence) p.regulatoryEvidence = evidence }
+  if (raw.budget !== undefined) p.budget = parseBudget(raw.budget)
   if (plot.vertices !== undefined) {
     const vertices = list(plot.vertices, 64).map(value => { const point = object(value); return { x: num(point.x), y: num(point.y) } })
     if (!validPolygon(vertices, p.plot.width, p.plot.depth)) throw new Error('Polígono del terreno inválido: revisa cruces, vértices y dimensiones.')

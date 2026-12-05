@@ -1,5 +1,17 @@
 # TRAZA — estado funcional
 
+## Presupuesto de obra con IA y solicitudes de cotización - 2026-12-04
+
+Editor → herramienta «Presupuesto» o botón «Presupuestar obra». Cuantifica el modelo (trazo, cimentación, cadenas, castillos, muros, losa, instalaciones, firmes, aplanados, pisos, azulejo, pintura, impermeabilización, puertas, ventanas y muebles) con rendimientos y dosificaciones de referencia; explosión de insumos redondeada a unidades de compra; mano de obra en jornales de oficial y ayudante, aparte del total por defecto; plazo por etapas con curados y cuadrillas sugeridas por volumen. Precios de referencia MXN diciembre 2026 (fuentes en el PDF), editables y guardables como «mis precios»; los no publicados se marcan «estimado».
+
+Texto libre: `/api/budget` (misma sesión, reserva de créditos tipo `interpret` y presupuesto diario de IA que `/api/interpret`) devuelve conceptos del catálogo, espacios y medidas con esquema estricto; `server/budget-schema.mjs` valida y descarta valores fuera de catálogo. La IA no calcula cantidades ni inventa precios: el motor `src/budget.ts` multiplica medidas y calcula materiales, jornadas y plazo. Trabajos fuera de catálogo quedan como concepto libre con precio por indicar. Sin sesión o sin conexión se usa el intérprete local por reglas y se avisa. `src/budgetAi.test.ts` exige que el catálogo del servidor sea idéntico al del motor.
+
+Exporta PDF completo, PDF solo de materiales, PNG para compartir y CSV; adjunta imágenes y renders (solo en el dispositivo, máx. 8). «Pedir cotización a proveedores»: lista de compra agrupada por giro, búsqueda en Google Maps, enlaces de WhatsApp (click-to-chat) y correo con el mensaje listo, PDF de solicitud sin precios y directorio de proveedores propio en el dispositivo. Nada se envía automáticamente; no usa API de WhatsApp ni extrae datos de Google.
+
+Correcciones: `crypto.randomUUID` ausente en HTTP de red local; indicador «Generando distribución…»; aviso de inicio de sesión cuando la IA conectada rechaza la llamada.
+
+Verificación local: 199 pruebas unitarias, 72 de servidor, e2e principal 4/4; flujos de presupuesto, IA (respuesta interceptada) y cotización en móvil y escritorio sin errores ni desbordamiento. Fallas previas no relacionadas: `advanced.spec.ts` lote irregular (carrera, también falla en HEAD anterior) y `continuation.spec.ts:51` (la cámara ya consultaba `/api/status`).
+
 ## Render con OpenAI activo y comprobado - 2026-12-04
 
 GitHub Pages mantiene el mismo frontend y dise?o; API Supabase traza-api versi?n3 ACTIVE. ENABLE_IMAGE_ENHANCEMENT=true en .env privado y TRAZA_RUNTIME_CONFIG. Modelo gpt-image-2.6-flare, calidad high, una imagen PNG por solicitud. scripts/deploy-edge.mjs transmite las cuatro variables de im?genes y valida que la estimaci?n no supere el presupuesto global autorizado de US$3/d?a UTC. Stripe apagado y acceso gratuito. Ruta: iniciar sesi?n, abrir proyecto, 3D, Imagen con IA, describir materiales/iluminaci?n, confirmar env?o y Generar visualizaci?n. Comparaci?n original/generada y descarga PNG ya funcionan; no hay reconstrucci?n 3D desde el render ni guardado autom?tico del PNG en la biblioteca.

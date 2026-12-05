@@ -2,7 +2,8 @@ import clipping, { type MultiPolygon, type Polygon } from 'polygon-clipping'
 import type { FreeWall, Furniture, Issue, Opening, Point, Project, Room, Stair, WallSegment } from './engine'
 
 const E = 1e-7, AREA = 1e-5
-const id = () => globalThis.crypto.randomUUID()
+// randomUUID only exists in secure contexts (HTTPS/localhost); LAN over HTTP needs the fallback.
+const id = () => globalThis.crypto?.randomUUID?.() ?? `traza-${Date.now()}-${Math.random().toString(36).slice(2)}`
 const cross = (a: Point, b: Point, c: Point) => (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
 const signedArea = (p: Point[]) => p.reduce((sum, a, i) => { const b = p[(i + 1) % p.length]; return sum + a.x * b.y - b.x * a.y }, 0) / 2

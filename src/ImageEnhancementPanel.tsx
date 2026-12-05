@@ -1,6 +1,6 @@
 import {useEffect,useRef,useState} from 'react'
 import type {Project} from './engine'
-import {enhanceProjectImage,getCommercialAccount,getServiceStatus,type ServiceStatus} from './services'
+import {enhanceProjectImage,getCommercialAccount,getServiceStatus,operationUuid,type ServiceStatus} from './services'
 import {geometrySignature,validateEnhancedImage,type EnhancedImage} from './imageEnhancement'
 
 export default function ImageEnhancementPanel({project,imageDataUrl,onClose}:{project:Project;imageDataUrl:string;onClose:()=>void}) {
@@ -21,7 +21,7 @@ export default function ImageEnhancementPanel({project,imageDataUrl,onClose}:{pr
   try {
    const signature=await geometrySignature(captured.project)
    if(signature!==await geometrySignature(latest.current))throw new Error('El proyecto cambió. Cierra y captura nuevamente la vista 3D.')
-   const response=await enhanceProjectImage({imageDataUrl:captured.imageDataUrl,sourceSignature:signature,prompt,operationId:crypto.randomUUID(),confirmCost:true})
+   const response=await enhanceProjectImage({imageDataUrl:captured.imageDataUrl,sourceSignature:signature,prompt,operationId:operationUuid(),confirmCost:true})
    if(signature!==await geometrySignature(latest.current))throw new Error('La imagen pertenece a una versión anterior. El proyecto actual permanece intacto.')
    const image=validateEnhancedImage(response,signature)
    if(alive.current){setResult(image);setBalance(current=>current===null?null:Math.max(0,current-creditCost));setConfirmed(false)}
