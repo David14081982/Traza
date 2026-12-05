@@ -22,3 +22,15 @@ test('worker passes binary assets intact and refuses missing production configur
   assert.deepEqual(new Uint8Array(await result.arrayBuffer()),bytes);
   assert.equal((await worker.fetch(new Request(origin+'/api/status'),{})).status,503);
 });
+test('separate API accepts only exact frontend CORS and still requires user authentication',async()=>{
+  const edgeEnv={...env,API_ORIGIN:'https://test.supabase.co'};
+  const url='https://test.supabase.co/api/account';
+  const headers={origin,'access-control-request-method':'POST','access-control-request-headers':'authorization, content-type'};
+  const preflight=await worker.fetch(new Request(url,{method:'OPTIONS',headers}),edgeEnv);
+  assert.equal(preflight.status,204);
+  assert.equal(preflight.headers.get('access-control-allow-origin'),origin);
+  const denied=await worker.fetch(new Request(url,{method:'OPTIONS',headers:{...headers,origin:'https://other.example'}}),edgeEnv);
+  assert.equal(denied.status,403);assert.equal(denied.headers.get('access-control-allow-origin'),null);
+  const anonymous=await worker.fetch(new Request(url,{headers:{origin}}),edgeEnv);
+  assert.equal(anonymous.status,401);assert.equal(anonymous.headers.get('access-control-allow-origin'),origin);
+});

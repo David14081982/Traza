@@ -15,7 +15,9 @@
     "lan": "node --env-file-if-exists=.env server/lan.mjs",
     "test:functional": "playwright test --config=playwright.functional.config.ts",
     "build:hosted": "npm run build && node scripts/build-hosted.mjs",
-    "preview:hosted": "vite preview --host 127.0.0.1 --outDir dist/client"
+    "preview:hosted": "vite preview --host 127.0.0.1 --outDir dist/client",
+    "build:pages": "node scripts/build-pages.mjs",
+    "build:edge": "node scripts/build-edge.mjs"
   },
   "dependencies": {
     "@fontsource/manrope": "^5.2.0",

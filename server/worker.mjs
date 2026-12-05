@@ -12,6 +12,14 @@ export default {
       return env.ASSETS.fetch(request);
     }
     if (env.NODE_ENV !== 'production') return new Response('TRAZA: falta configuración de producción.', {status: 503});
+    const allowedOrigin = request.headers.get('origin') === env.APP_ORIGIN;
+    const cors = allowedOrigin ? {'Access-Control-Allow-Origin':env.APP_ORIGIN,'Vary':'Origin'} : {};
+    if (request.method === 'OPTIONS') {
+      const method = request.headers.get('access-control-request-method');
+      const names = (request.headers.get('access-control-request-headers') || '').toLowerCase().split(',').map(s=>s.trim()).filter(Boolean);
+      if (!allowedOrigin || !['GET','POST'].includes(method) || names.some(n=>!['authorization','content-type','apikey','x-client-info'].includes(n))) return new Response(null,{status:403});
+      return new Response(null,{status:204,headers:{...cors,'Access-Control-Allow-Methods':'GET, POST, OPTIONS','Access-Control-Allow-Headers':'authorization, content-type, apikey, x-client-info','Access-Control-Max-Age':'600'}});
+    }
     let handler = handlers.get(env);
     if (!handler) { handler = createRequestHandler({env}); handlers.set(env, handler); }
     const headers = Object.fromEntries(request.headers);
@@ -29,6 +37,6 @@ export default {
       writeHead(code, values) { status = code; responseHeaders = values; },
       end(value) { payload = value; },
     });
-    return new Response(payload, {status, headers: responseHeaders});
+    return new Response(payload, {status, headers: {...responseHeaders,...cors}});
   },
 };

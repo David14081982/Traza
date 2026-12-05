@@ -1,3 +1,4 @@
+import {publicUrl} from './urls';
 import * as THREE from 'three';
 import {RGBELoader} from 'three/examples/jsm/loaders/RGBELoader.js';
 
@@ -8,7 +9,7 @@ export function loadStudioEnvironment(renderer:THREE.WebGLRenderer,scene:THREE.S
  void (async()=>{
   let source:THREE.DataTexture|undefined,generator:THREE.PMREMGenerator|undefined;
   try{
-   const response=await fetch('/assets/3d/studio_small_09_1k.hdr',{signal:controller.signal});
+   const response=await fetch(publicUrl('assets/3d/studio_small_09_1k.hdr'),{signal:controller.signal});
    if(!response.ok)throw new Error('Environment unavailable');
    const buffer=await response.arrayBuffer();if(disposed)return;
    const data=new RGBELoader().parse(buffer);

@@ -1,3 +1,4 @@
+import {publicUrl} from './urls';
 import { useEffect, useRef, useState } from 'react';
 import { Download, Share, X } from 'lucide-react';
 
@@ -85,7 +86,7 @@ type Installation = ReturnType<typeof useAppInstallation>;
 export default function InstallApp({ installation }: { installation: Installation }) {
   if (!installation.canOffer) return null;
   return <aside className="install-banner" aria-label="Instalar la app de TRAZA">
-    <img src="/icon-192.png" width="52" height="52" alt=""/>
+    <img src={publicUrl('icon-192.png')} width="52" height="52" alt=""/>
     <div className="install-copy"><strong>TRAZA, a un toque</strong><p>Agrega el ícono a tu pantalla de inicio y vuelve directo a tus proyectos.</p></div>
     <div className="install-actions"><button className="button compact" disabled={installation.busy} onClick={() => void installation.request()}><Download size={17}/>{installation.busy ? 'Abriendo…' : 'Instalar TRAZA'}</button><button className="text-button" disabled={installation.busy} onClick={installation.dismiss}>Ahora no</button></div>
   </aside>;
@@ -100,7 +101,7 @@ export function InstallHelp({ installation }: { installation: Installation }) {
   }, [installation.helpOpen, installation.installed]);
   return <dialog ref={dialog} className="install-dialog" aria-labelledby="install-title" onCancel={installation.closeHelp}>
     <button className="icon-button install-close" aria-label="Cerrar instrucciones de instalación" onClick={installation.closeHelp}><X size={20}/></button>
-    <img className="install-app-icon" src="/icon-192.png" width="64" height="64" alt="Ícono de TRAZA"/>
+    <img className="install-app-icon" src={publicUrl('icon-192.png')} width="64" height="64" alt="Ícono de TRAZA"/>
     <span className="eyebrow">TU ESPACIO, SIEMPRE A MANO</span>
     <h2 id="install-title">Instala TRAZA</h2>
     {!installation.secure ? <p>Para instalar la app, abre TRAZA desde una dirección HTTPS con conexión segura. La dirección actual permite usar el editor, pero no instalar la PWA.</p>

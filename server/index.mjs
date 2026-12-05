@@ -1,3 +1,5 @@
+import process from 'node:process';
+import {Buffer} from 'node:buffer';
 import http from 'node:http';
 import { pathToFileURL } from 'node:url';
 import { createHash, randomUUID } from 'node:crypto';
@@ -58,6 +60,8 @@ export function configuration(env = process.env) {
   const tariffConfigured = Object.values(tariff).every(value => value !== null) && Number.isSafeInteger(tariff.maxInput);
   const reasoningEffort = env.OPENAI_REASONING_EFFORT || undefined;
   if(reasoningEffort&&!['none','low','medium','high'].includes(reasoningEffort))throw new Error('OPENAI_REASONING_EFFORT debe ser none, low, medium o high para un modelo compatible.');
+  const apiOrigin = env.API_ORIGIN ? new URL(env.API_ORIGIN) : origin;
+  if (apiOrigin.protocol !== origin.protocol || apiOrigin.username || apiOrigin.password || apiOrigin.pathname !== '/' || apiOrigin.search || apiOrigin.hash) throw new Error('API_ORIGIN requiere un origen exacto.');
   const freeAccess = env.TRAZA_FREE_ACCESS === 'true';
   const commercial = auth && (freeAccess || env.ENABLE_COMMERCIAL_TEST === 'true') && Boolean(serviceKey);
   const dailyBudget = positive('AI_DAILY_BUDGET_USD');
@@ -69,7 +73,7 @@ export function configuration(env = process.env) {
   const stripeTest = !freeAccess && stripeConfigured && env.ENABLE_STRIPE_TEST === 'true';
   const imageEnhancement=imageConfiguration(env,{auth,serviceKey,openaiKey:env.OPENAI_API_KEY,commercial,dailyMicros:budgetConfigured?dailyMicros:null});
   return { origin: origin.origin, supabaseUrl: supabaseUrl.replace(/\/$/, ''), supabaseKey,
-    production, tariff, commercial, freeAccess, imageEnhancement, dailyMicros: budgetConfigured ? dailyMicros : null, hosts: new Set(['localhost', '127.0.0.1', '[::1]', ...(production ? [origin.hostname] : [])]),
+    production, tariff, commercial, freeAccess, imageEnhancement, dailyMicros: budgetConfigured ? dailyMicros : null, hosts: new Set(['localhost', '127.0.0.1', '[::1]', ...(production ? [origin.hostname, apiOrigin.hostname] : [])]),
     serviceKey, openaiKey: env.OPENAI_API_KEY || '', model: env.OPENAI_MODEL || '', reasoningEffort, higgsfieldKey:env.HF_API_KEY||'',
     stripeKey: env.STRIPE_SECRET_KEY || '', webhookSecret: env.STRIPE_WEBHOOK_SECRET || '',
     status: { freeAccess, auth, cloud: auth, ai, sketch: ai, stripeTest, imageEnhancement:{configured:imageEnhancement.configured,enabled:imageEnhancement.enabled,credits:freeAccess?0:15,estimatedCostUsd:imageEnhancement.estimatedCostUsd},

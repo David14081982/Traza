@@ -1,3 +1,4 @@
+import {appUrl,apiUrl} from './urls';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { parseProject, type Project, type ReferenceImage } from './engine';
 
@@ -26,7 +27,7 @@ export async function signIn(email: string, password: string) {
 }
 export async function signUp(email: string, password: string, name: string) {
   const { data, error } = await (await getCloudClient()).auth.signUp({ email, password,
-    options: { data: { display_name: name }, emailRedirectTo: window.location.origin } });
+    options: { data: { display_name: name }, emailRedirectTo: appUrl() } });
   if (error) throw error;
   return data;
 }
@@ -35,7 +36,7 @@ export async function signOut() {
   if (error) throw error;
 }
 export async function resetPassword(email: string) {
-  const { error } = await (await getCloudClient()).auth.resetPasswordForEmail(email, { redirectTo: `${window.location.origin}/?recovery=1` });
+  const { error } = await (await getCloudClient()).auth.resetPasswordForEmail(email, { redirectTo: `${appUrl()}?recovery=1` });
   if (error) throw error;
 }
 export async function updatePassword(password: string) {
@@ -137,7 +138,7 @@ export async function getSketchUrl(path: string) {
 export type ServiceStatus = { freeAccess?:boolean; imageEnhancement?:{configured:boolean;enabled:boolean;credits:number;estimatedCostUsd:number|null}; auth: boolean; cloud: boolean; ai: boolean; sketch: boolean; stripeTest: boolean; billingFulfillment: boolean; credits: boolean; localOnly: boolean; configured?: {auth:boolean;ai:boolean;stripeTest:boolean;commercial:boolean;tariff:boolean;dailyBudget:boolean}; enabled?: {ai:boolean;stripeTest:boolean;commercial:boolean} };
 export async function getServiceStatus(): Promise<ServiceStatus> {
   try {
-    const response = await fetch('/api/status', { signal: AbortSignal.timeout(3000) });
+    const response = await fetch(apiUrl('/api/status'), { signal: AbortSignal.timeout(3000) });
     if (!response.ok) throw new Error('Servicio no disponible');
     return await response.json();
   } catch { return { auth: cloudConfigured, cloud: cloudConfigured, ai: false, sketch: false, stripeTest: false, billingFulfillment: false, credits: false, localOnly: true }; }
@@ -147,7 +148,7 @@ export type Interpretation = { requirements: ArchitecturalRequirements; source: 
 export type SketchInterpretation = { recognition: import('../server/recognition-schema.mjs').SketchRecognition; source: 'openai'; geometryValidated: false };
 async function api<T>(path: string, body?: unknown, diagnostic = false): Promise<T> {
   const session = await getSession().catch(error=>{if(!diagnostic)throw error;return null;});
-  const response = await fetch(path, { method: body === undefined ? 'GET' : 'POST', headers: { 'Content-Type': 'application/json', ...(session ? { Authorization: `Bearer ${session.access_token}` } : {}) }, ...(body === undefined ? {} : {body: JSON.stringify(body)}), signal: AbortSignal.timeout(path==='/api/image-enhancement'?120000:['/api/sketch','/api/interpret'].includes(path)?115000:70000) });
+  const response = await fetch(apiUrl(path), { method: body === undefined ? 'GET' : 'POST', headers: { 'Content-Type': 'application/json', ...(session ? { Authorization: `Bearer ${session.access_token}` } : {}) }, ...(body === undefined ? {} : {body: JSON.stringify(body)}), signal: AbortSignal.timeout(path==='/api/image-enhancement'?120000:['/api/sketch','/api/interpret'].includes(path)?115000:70000) });
   let result;
   try { result = await response.json(); } catch { throw new Error('El servidor de integraciones no está disponible.'); }
   if (!response.ok) throw new Error(result.error || 'No se pudo completar la operación.');

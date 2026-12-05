@@ -1,3 +1,4 @@
+import {publicUrl} from './urls';
 import {useEffect,useRef,useState} from 'react';
 
 /** Catalog illustrations only: the project editor renders its own metric geometry. */
@@ -24,7 +25,7 @@ export default function CategoryImage({id,image,title}:{id:string;image:string;t
   return()=>{observer.disconnect();motion.removeEventListener('change',update);document.removeEventListener('visibilitychange',update);};
  },[]);
  return <div ref={container} className="category-image">
-  <img loading="lazy" decoding="async" src={'/assets/'+image} alt={`Maqueta de ${title.toLowerCase()}`}/>
-  {requested&&!failed&&<img className="real-sweep" src={`/assets/${id}-real.webp`} decoding="async" alt="" aria-hidden="true" onLoad={()=>setReady(true)} onError={()=>setFailed(true)} style={{visibility:ready?'visible':'hidden',animationPlayState:active&&ready?'running':'paused'}}/>}
+  <img loading="lazy" decoding="async" src={publicUrl('assets/')+image} alt={`Maqueta de ${title.toLowerCase()}`}/>
+  {requested&&!failed&&<img className="real-sweep" src={publicUrl(`assets/${id}-real.webp`)} decoding="async" alt="" aria-hidden="true" onLoad={()=>setReady(true)} onError={()=>setFailed(true)} style={{visibility:ready?'visible':'hidden',animationPlayState:active&&ready?'running':'paused'}}/>}
  </div>;
 }

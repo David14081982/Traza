@@ -1,3 +1,4 @@
+import {Buffer} from 'node:buffer';
 import {createHash} from 'node:crypto';
 
 const fail=(status,message)=>Object.assign(new Error(message),{status});
